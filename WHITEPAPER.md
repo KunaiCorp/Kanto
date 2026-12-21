@@ -41,7 +41,8 @@ Composants (D7–D11 validés) :
 | `core/` (`ws_core`) : audio, VAD en flux, whisper.cpp, partiels, commandes D21, insertion D20/D10, double Ctrl D15 | fait, 14 tests unitaires |
 | HUD capsule (D12) : 7 états, niveau, texte partiel, non activant, traversé par la souris, écran de la fenêtre active | fait (position fixe ; déplacement et mémoire par écran D16 : à faire) |
 | Zone de notification (D13) : icône d'état dessinée à la volée, clic = activer / couper, menu | fait |
-| Réglages, téléchargement des modèles (vérification SHA-256), mini-bench CPU/GPU (D18), installeur | à faire |
+| Réglages + téléchargement des modèles (§ 8) | fait ; testé dans l'app réelle pilotée par CDP (premier lancement → Base → téléchargement → Enregistrer → moteur prêt) |
+| Mini-bench CPU/GPU (D18), capsule déplaçable (D16), installeur | à faire |
 
 Test de bout en bout de l'exécutable (`tools/e2e-app.py`, WAV à la place du micro) : texte reçu par la fenêtre cible identique au document attendu (commandes comprises), la cible garde le focus pendant toute la dictée, HUD rendu correctement (captures vérifiées).
 
@@ -159,7 +160,17 @@ Une commande au milieu d'une phrase reste du texte (évite les déclenchements i
 
 ## 8. Configuration et stockage
 
-> À spécifier
+| Élément | Emplacement | Détail |
+|---|---|---|
+| Réglages | `%APPDATA%\Whisper_soft\config.json` | JSON (camelCase), écriture atomique (fichier temporaire + renommage), valeurs manquantes = défauts, validation au chargement (modèle inconnu → small, pause bornée 300–2000 ms) |
+| Modèles | `%LOCALAPPDATA%\Whisper_soft\models` (modifiable) | `ggml-<clé>.bin` ; téléchargés depuis Hugging Face dans `<fichier>.part`, taille et SHA-256 vérifiées contre le catalogue embarqué, puis renommés ; « installé » = taille exacte |
+
+Réglages exposés (fenêtre « Réglages… » de la zone de notification) : modèle principal (Base, Small recommandé, Large v3 Turbo), texte en cours de dictée, micro (liste WASAPI ou défaut de Windows), raccourci (double Ctrl ou Ctrl+Alt+Espace via `RegisterHotKey`, refus si déjà pris), pause de fin de phrase, « à la ligne » en Maj+Entrée (D11), dossier des modèles (lecture seule dans l'UI pour l'instant).
+
+Comportements :
+- Premier lancement ou modèles requis absents : moteur en état « à configurer », fenêtre de réglages ouverte avec un bandeau « Modèles à télécharger » (636 Mo pour la configuration par défaut). Le double Ctrl ouvre les réglages tant que le moteur n'est pas prêt.
+- Enregistrer recharge le moteur seulement si un paramètre du moteur change (modèle, texte en cours, micro, pause, Maj+Entrée, dossier) ; le raccourci change à chaud. L'ancien moteur est libéré avant le chargement du nouveau.
+- Un modèle utilisé par les réglages enregistrés ne peut pas être supprimé.
 
 ## 9. Sécurité et confidentialité
 
@@ -174,7 +185,7 @@ Une commande au milieu d'une phrase reste du texte (évite les déclenchements i
 | Phase | Contenu |
 |---|---|
 | Spike | Phase 1 **faite** : bench modèles CPU / Vulkan, VAD sur fichiers, insertion et double Ctrl automatisés. Phase 2 **faite** : pipeline Rust en processus (VAD en flux, small + partiels base, commandes, insertion de bout en bout, 1,8 s de latence). Reste : voix réelle au micro, vraies apps |
-| MVP | **Squelette fait** (moteur, HUD, zone de notification, insertion) ; reste réglages, modèles, D16, D18, installeur. Contenu : HUD non activant, écoute mains libres (VAD Silero), insertion phrase par phrase, whisper.cpp, insertion hybride + gestion fenêtres admin, commandes vocales fixes, tray, réglages, téléchargement des modèles |
+| MVP | **Squelette + réglages faits** (moteur, HUD, zone de notification, insertion, réglages, modèles) ; reste D16, D18, installeur. Contenu : HUD non activant, écoute mains libres (VAD Silero), insertion phrase par phrase, whisper.cpp, insertion hybride + gestion fenêtres admin, commandes vocales fixes, tray, réglages, téléchargement des modèles |
 | v1 | Push-to-talk + bascule, commandes vocales personnalisables, accélération GPU affinée |
 | v2 | Option lancement élevé ou `uiAccess` (exe signé, Program Files) |
 | v2 | > À spécifier |

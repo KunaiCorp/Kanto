@@ -43,13 +43,16 @@ fn Send(V: &[INPUT]) -> u32 {
     unsafe { SendInput(V.len() as u32, V.as_ptr(), size_of::<INPUT>() as i32) }
 }
 
-pub fn TypeText(Text: &str) -> bool {
+/// `ShiftEnter` : retour ligne envoyé en Maj+Entrée
+pub fn TypeText(Text: &str, ShiftEnter: bool) -> bool {
     let mut V = Vec::new();
     for C in Text.chars() {
         if C == '\r' { continue; }
         if C == '\n' {
+            if ShiftEnter { V.push(Key(VK_SHIFT, 0, 0)); }
             V.push(Key(VK_RETURN, 0, 0));
             V.push(Key(VK_RETURN, 0, KEYEVENTF_KEYUP));
+            if ShiftEnter { V.push(Key(VK_SHIFT, 0, KEYEVENTF_KEYUP)); }
             continue;
         }
         let mut B = [0u16; 2];
@@ -196,14 +199,15 @@ pub fn ClassName(H: HWND) -> String {
 }
 
 /// Insère `Text` dans la fenêtre `Hwnd` (qui doit être au premier plan) selon D20 / D10
-pub fn Insert(Hwnd: HWND, Text: &str) -> Method {
+pub fn Insert(Hwnd: HWND, Text: &str, ShiftEnter: bool) -> Method {
     if Text.is_empty() { return Method::Skipped; }
     if IsElevatedTarget(Hwnd) {
         SetClipboardText(Text, false); // l'utilisateur doit pouvoir le coller : pas d'exclusion
         return Method::Admin;
     }
-    if Text.chars().count() <= TYPE_MAX_CHARS {
-        TypeText(Text);
+    // les retours ligne passent toujours par la frappe (Maj+Entrée éventuel) ; sinon presse-papier au-delà du seuil
+    if Text.chars().count() <= TYPE_MAX_CHARS || (ShiftEnter && Text.contains('\n')) {
+        TypeText(Text, ShiftEnter);
         return Method::Typed;
     }
     let Before = SaveClipboard();

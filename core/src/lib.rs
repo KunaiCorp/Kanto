@@ -11,6 +11,9 @@ pub mod engine;
 pub mod hotkey;
 mod hotkey_detector;
 pub mod insert;
+pub mod models;
+pub mod settings;
 pub mod text;
 
 pub use dictation::{Config, Dictation, Event, Sink, State};
+pub use settings::{Settings, Shortcut};

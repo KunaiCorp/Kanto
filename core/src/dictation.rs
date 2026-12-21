@@ -30,6 +30,10 @@ pub struct Config {
     pub HangoverMs: usize,
     pub PartialIntervalMs: u64,
     pub MicBufferMs: u32,
+    /// None = micro par défaut
+    pub MicName: Option<String>,
+    /// « à la ligne » = Maj+Entrée
+    pub NewLineShift: bool,
     pub Gpu: bool,
     /// false : n'insère rien (affichage seul)
     pub Insert: bool,
@@ -43,8 +47,7 @@ impl Default for Config {
     fn default() -> Self {
         let Threads = std::thread::available_parallelism().map(|n| n.get() as i32).unwrap_or(4);
         Self {
-            ModelsDir: std::env::var("WHISPER_SOFT_MODELS").map(PathBuf::from)
-                .unwrap_or_else(|_| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../spike/models"))),
+            ModelsDir: crate::settings::DefaultModelsDir(),
             Model: "small".into(),
             PartialModel: Some("base".into()),
             Threads,
@@ -52,6 +55,8 @@ impl Default for Config {
             HangoverMs: 700,
             PartialIntervalMs: 1000,
             MicBufferMs: 200,
+            MicName: None,
+            NewLineShift: false,
             Gpu: false,
             Insert: true,
             InsertClass: None,
@@ -85,11 +90,13 @@ pub type Sink = Arc<dyn Fn(Event) + Send + Sync>;
 
 enum Ctl {
     Start,
+    Shutdown,
     /// Flush : transcrire la phrase en cours (arrêt manuel) ou la jeter (« fin de dictée »)
     Stop { Flush: bool },
 }
 
 struct Shared {
+    Shutdown: AtomicBool,
     Active: AtomicBool,
     Ready: AtomicBool,
     Speaking: AtomicBool,
@@ -115,6 +122,7 @@ impl Dictation {
     /// Charge les modèles en arrière-plan (événement State Loading puis Idle ou Error)
     pub fn Spawn(Cfg: Config, Sink: Sink) -> Dictation {
         let S = Arc::new(Shared {
+            Shutdown: AtomicBool::new(false),
             Active: AtomicBool::new(false), Ready: AtomicBool::new(false), Speaking: AtomicBool::new(false),
             AbortPartial: AtomicBool::new(false), FinalBusy: AtomicBool::new(false), PartialOn: AtomicBool::new(false),
             UttId: AtomicU32::new(0), Buffer: Mutex::new(Vec::new()),
@@ -130,6 +138,14 @@ impl Dictation {
     pub fn IsActive(&self) -> bool { self.S.Active.load(SeqCst) }
     pub fn IsReady(&self) -> bool { self.S.Ready.load(SeqCst) }
     pub fn Toggle(&self) { if self.IsActive() { self.Stop() } else { self.Start() } }
+}
+
+impl Drop for Dictation {
+    /// Arrête la session et libère les modèles (rechargement après changement de réglages)
+    fn drop(&mut self) {
+        self.S.Shutdown.store(true, SeqCst);
+        let _ = self.Tx.send(Ctl::Shutdown);
+    }
 }
 
 fn ModelPath(Cfg: &Config, Name: &str) -> String {
@@ -172,25 +188,30 @@ fn SessionThread(Cfg: Config, Sink: Sink, S: Arc<Shared>, Rx: Receiver<Ctl>, Sel
     Sink(Event::State { State: State::Idle, Detail: None });
 
     while let Ok(C) = Rx.recv() {
-        if let Ctl::Start = C {
-            RunSession(&Cfg, &Sink, &S, &mut Vad, &Rx, &JobTx);
+        match C {
+            Ctl::Start => { if RunSession(&Cfg, &Sink, &S, &mut Vad, &Rx, &JobTx) { break; } }
+            Ctl::Shutdown => break,
+            Ctl::Stop { .. } => {}
         }
+        if S.Shutdown.load(SeqCst) { break; }
     }
+    // JobTx libéré ici : le thread final se termine, le thread partiel voit Shutdown
 }
 
-fn RunSession(Cfg: &Config, Sink: &Sink, S: &Arc<Shared>, Vad: &mut engine::Vad, Rx: &Receiver<Ctl>, JobTx: &Sender<Job>) {
+/// Renvoie true si l'arrêt complet du moteur a été demandé pendant la session
+fn RunSession(Cfg: &Config, Sink: &Sink, S: &Arc<Shared>, Vad: &mut engine::Vad, Rx: &Receiver<Ctl>, JobTx: &Sender<Job>) -> bool {
     let (ATx, ARx) = channel::<Vec<f32>>();
     let _Mic; // le flux micro vit jusqu'à la fin de la session (non Send : créé sur ce thread)
     if let Some(F) = &Cfg.FileSource {
-        if let Err(E) = audio::StartFile(F, ATx) { Sink(Event::Error { Message: E }); return; }
+        if let Err(E) = audio::StartFile(F, ATx) { Sink(Event::Error { Message: E }); return false; }
         _Mic = None;
     } else {
-        match audio::StartMic(ATx, Cfg.MicBufferMs) {
+        match audio::StartMic(ATx, Cfg.MicBufferMs, Cfg.MicName.as_deref()) {
             Ok((St, _Info)) => _Mic = Some(St),
             Err(E) => {
                 Sink(Event::Error { Message: format!("Micro : {E}") });
                 Sink(Event::State { State: State::Idle, Detail: None });
-                return;
+                return false;
             }
         }
     }
@@ -204,6 +225,7 @@ fn RunSession(Cfg: &Config, Sink: &Sink, S: &Arc<Shared>, Vad: &mut engine::Vad,
     let mut LevelAcc = (0f32, 0usize);
     let Hang = Cfg.HangoverMs * 16;
     let mut Flush = true;
+    let mut Quit = false;
 
     let EndSegment = |S: &Shared, StartPos: usize, LastVoicePos: usize, LastVoiceAt: Instant, Voiced: usize| -> bool {
         S.Speaking.store(false, SeqCst);
@@ -221,6 +243,7 @@ fn RunSession(Cfg: &Config, Sink: &Sink, S: &Arc<Shared>, Vad: &mut engine::Vad,
     loop {
         match Rx.try_recv() {
             Ok(Ctl::Stop { Flush: F }) => { Flush = F; break; }
+            Ok(Ctl::Shutdown) => { Flush = false; Quit = true; break; }
             Ok(Ctl::Start) => {}
             Err(TryRecvError::Disconnected) => break,
             Err(TryRecvError::Empty) => {}
@@ -282,7 +305,8 @@ fn RunSession(Cfg: &Config, Sink: &Sink, S: &Arc<Shared>, Vad: &mut engine::Vad,
         }
     }
     S.Active.store(false, SeqCst);
-    Sink(Event::State { State: State::Idle, Detail: None });
+    if !Quit { Sink(Event::State { State: State::Idle, Detail: None }); }
+    Quit
 }
 
 fn FinalThread(Cfg: Config, Sink: Sink, S: Arc<Shared>, Final: engine::Engine, JobRx: Receiver<Job>, StopTx: Sender<Ctl>) {
@@ -320,7 +344,7 @@ fn FinalThread(Cfg: Config, Sink: Sink, S: Arc<Shared>, Final: engine::Engine, J
             }
             Shown = Ins.trim().to_string();
             if !Ins.is_empty() && Allowed {
-                Method = insert::Insert(Fg, &Ins);
+                Method = insert::Insert(Fg, &Ins, Cfg.NewLineShift);
                 if Method != insert::Method::Admin {
                     LastInsert = Some((Hwnd, Ins.chars().count()));
                     LastEndsWithSpace = Ins.ends_with(char::is_whitespace);
@@ -352,7 +376,7 @@ fn PartialThread(Cfg: Config, Sink: Sink, S: Arc<Shared>, P: engine::Engine) {
     }
     let Interval = Duration::from_millis(Cfg.PartialIntervalMs);
     let (mut LastId, mut LastAt, mut Slow) = (u32::MAX, Instant::now(), 0);
-    loop {
+    while !S.Shutdown.load(SeqCst) {
         std::thread::sleep(Duration::from_millis(50));
         if !S.PartialOn.load(SeqCst) || !S.Speaking.load(SeqCst) || S.FinalBusy.load(SeqCst) { continue; }
         let Id = S.UttId.load(SeqCst);

@@ -17,7 +17,7 @@ Dictée vocale **100 % locale** (whisper.cpp) dans n'importe quelle fenêtre Win
 
 - Rust stable MSVC, Visual Studio 2022 Build Tools, Node.js.
 - `.tools/build-vk` (build whisper.cpp) et `.tools/libclang` : produits pendant le spike, recette dans `spike/README.md` § « Build Vulkan sans SDK ».
-- Modèles dans `spike/models` (`bash spike/dl.sh`) ou le dossier pointé par `WHISPER_SOFT_MODELS` : `ggml-small.bin`, `ggml-base.bin`, `ggml-silero-v5.1.2.bin`.
+- Modèles : téléchargés par l'app (Réglages…) dans `%LOCALAPPDATA%\Whisper_soft\models`, ou dossier pointé par `WHISPER_SOFT_MODELS`. Réglages : `%APPDATA%\Whisper_soft\config.json`.
 
 ## Lancer
 
@@ -28,13 +28,18 @@ npx tauri dev                 # développement (HUD rechargé à chaud)
 npx tauri build --no-bundle   # exécutable : target/release/whisper-soft.exe (+ DLL whisper/ggml à côté)
 ```
 
-Utilisation : **double Ctrl** (ou clic gauche sur l'icône de la zone de notification) active / coupe l'écoute. Le texte est inséré dans la fenêtre active à chaque pause. Commandes : « à la ligne », « nouveau paragraphe », « annule la phrase », « fin de dictée ». L'icône peut être rangée dans le menu ^ de la zone de notification par Windows : la glisser dans la barre pour la garder visible.
+Utilisation : **double Ctrl** (ou Ctrl+Alt+Espace selon les réglages) (ou clic gauche sur l'icône de la zone de notification) active / coupe l'écoute. Le texte est inséré dans la fenêtre active à chaque pause. Commandes : « à la ligne », « nouveau paragraphe », « annule la phrase », « fin de dictée ». L'icône peut être rangée dans le menu ^ de la zone de notification par Windows : la glisser dans la barre pour la garder visible.
 
 ## Tests
 
 ```bash
 cargo test -p whisper-soft-core --release            # commandes, filtre, répétitions, double Ctrl
 python tools/e2e-app.py spike/audio/commandes.wav     # app complète sur un WAV, insertion dans une fenêtre de test
+SCRATCH=<dossier> node tools/e2e-settings.mjs         # réglages dans l'app réelle (CDP WebView2) : 1er lancement, téléchargement, enregistrement
+cargo run -p whisper-soft-core --release --example shortcuts                 # double Ctrl / Ctrl+Alt+Espace
+cargo run -p whisper-soft-core --release --example download -- <dossier> base  # téléchargeur seul
 ```
 
-Variables de développement : `WHISPER_SOFT_MODELS`, `WHISPER_SOFT_FILE` (WAV au lieu du micro), `WHISPER_SOFT_INSERT_CLASS` (n'insère que dans cette classe de fenêtre), `WHISPER_SOFT_AUTOSTART=1`, `WHISPER_SOFT_EXIT_IDLE=1`.
+Les tests de bout en bout isolent `APPDATA` et le dossier des modèles : ils ne touchent pas la configuration réelle. Pour piloter l'interface de l'app : `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9223`.
+
+Variables de développement : `WHISPER_SOFT_MODELS`, `WHISPER_SOFT_FILE` (WAV au lieu du micro), `WHISPER_SOFT_INSERT_CLASS` (n'insère que dans cette classe de fenêtre), `WHISPER_SOFT_AUTOSTART=1`, `WHISPER_SOFT_EXIT_IDLE=1`, `WHISPER_SOFT_SETTINGS=1` (ouvre les réglages).

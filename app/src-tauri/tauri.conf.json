@@ -25,6 +25,18 @@
         "focus": false,
         "visible": false,
         "shadow": false
+      },
+      {
+        "label": "settings",
+        "title": "Whisper_soft : réglages",
+        "url": "index.html",
+        "width": 600,
+        "height": 760,
+        "minWidth": 520,
+        "minHeight": 560,
+        "center": true,
+        "focus": false,
+        "visible": false
       }
     ],
     "security": {

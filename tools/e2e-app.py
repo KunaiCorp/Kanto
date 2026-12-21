@@ -40,7 +40,8 @@ U.SetForegroundWindow(Hwnd)
 time.sleep(0.3)
 print('cible au premier plan :', U.GetForegroundWindow() == Hwnd)
 
-Env = dict(os.environ, WHISPER_SOFT_FILE=Wav, WHISPER_SOFT_INSERT_CLASS='WsSpikeTarget', WHISPER_SOFT_AUTOSTART='1', WHISPER_SOFT_EXIT_IDLE='1')
+# réglages et modèles isolés : ne touche ni la config ni les modèles de l'utilisateur
+Env = dict(os.environ, APPDATA=os.path.join(Shots, 'appdata'), WHISPER_SOFT_MODELS=f'{Root}/spike/models', WHISPER_SOFT_FILE=Wav, WHISPER_SOFT_INSERT_CLASS='WsSpikeTarget', WHISPER_SOFT_AUTOSTART='1', WHISPER_SOFT_EXIT_IDLE='1')
 T0 = time.time()
 App = subprocess.Popen([Exe], env=Env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace')
 Lost = 0

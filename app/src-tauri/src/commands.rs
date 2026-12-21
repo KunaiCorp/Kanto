@@ -1,0 +1,123 @@
+// Commandes appelées par la fenêtre de réglages (invoke)
+use serde::Serialize;
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::sync::{Arc, Mutex};
+use tauri::{AppHandle, Emitter};
+use ws_core::models::{self, ModelStatus};
+use ws_core::{Settings, State};
+
+static DOWNLOADS: Mutex<Option<HashMap<String, Arc<AtomicBool>>>> = Mutex::new(None);
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelsView {
+    Dir: String,
+    Models: Vec<ModelStatus>,
+    Missing: Vec<String>,
+    Downloading: Vec<String>,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct DownloadEvent {
+    Key: String,
+    Done: u64,
+    Total: u64,
+    /// progress | done | error | cancelled
+    Phase: &'static str,
+    Message: Option<String>,
+}
+
+#[tauri::command]
+pub fn get_settings() -> Settings {
+    crate::CurrentSettings()
+}
+
+#[tauri::command]
+pub fn engine_state() -> State {
+    crate::CurrentState()
+}
+
+#[tauri::command]
+pub fn list_mics() -> Vec<String> {
+    ws_core::audio::ListMics()
+}
+
+#[tauri::command]
+pub fn get_models() -> ModelsView {
+    let S = crate::CurrentSettings();
+    let Dir = S.ModelsDir();
+    let Downloading = DOWNLOADS.lock().unwrap().as_ref().map(|m| m.keys().cloned().collect()).unwrap_or_default();
+    ModelsView { Dir: Dir.display().to_string(), Models: models::Status(&Dir), Missing: models::Missing(&Dir, &S.Model, S.PartialText), Downloading }
+}
+
+/// Enregistre ; recharge le moteur seulement si un paramètre du moteur a changé. Renvoie true si rechargé.
+#[tauri::command]
+pub fn save_settings(App: AppHandle, settings: Settings) -> Result<bool, String> {
+    let mut New = settings;
+    New.Validate();
+    let Old = crate::CurrentSettings();
+    if New.Shortcut != Old.Shortcut {
+        ws_core::hotkey::SetShortcut(New.Shortcut)?;
+    }
+    New.Save()?;
+    let Reload = New.EngineKey() != Old.EngineKey() || crate::CurrentState() == State::Error;
+    *crate::SETTINGS.lock().unwrap() = Some(New);
+    if Reload { crate::Reload(&App); }
+    Ok(Reload)
+}
+
+#[tauri::command]
+pub fn download_model(App: AppHandle, key: String) -> Result<(), String> {
+    models::Find(&key).ok_or("modèle inconnu")?;
+    let Cancel = Arc::new(AtomicBool::new(false));
+    {
+        let mut G = DOWNLOADS.lock().unwrap();
+        let M = G.get_or_insert_with(HashMap::new);
+        if M.contains_key(&key) { return Ok(()); }
+        M.insert(key.clone(), Cancel.clone());
+    }
+    let Dir = crate::CurrentSettings().ModelsDir();
+    std::thread::spawn(move || {
+        let Emit = |Done, Total, Phase, Message: Option<String>| {
+            let _ = App.emit_to("settings", "download", DownloadEvent { Key: key.clone(), Done, Total, Phase, Message });
+        };
+        let R = models::Download(&Dir, &key, &Cancel, |D, T| Emit(D, T, "progress", None));
+        DOWNLOADS.lock().unwrap().as_mut().map(|m| m.remove(&key));
+        match R {
+            Ok(()) => {
+                Emit(0, 0, "done", None);
+                // tous les modèles requis sont là : démarrage du moteur sans attendre « Enregistrer »
+                let S = crate::CurrentSettings();
+                if crate::CurrentState() == State::Error && models::Missing(&S.ModelsDir(), &S.Model, S.PartialText).is_empty() {
+                    crate::Reload(&App);
+                }
+            }
+            Err(E) if Cancel.load(SeqCst) => { let _ = E; Emit(0, 0, "cancelled", None) }
+            Err(E) => Emit(0, 0, "error", Some(E)),
+        }
+    });
+    Ok(())
+}
+
+#[tauri::command]
+pub fn cancel_download(key: String) {
+    if let Some(C) = DOWNLOADS.lock().unwrap().as_ref().and_then(|m| m.get(&key)) { C.store(true, SeqCst); }
+}
+
+#[tauri::command]
+pub fn delete_model(key: String) -> Result<(), String> {
+    let S = crate::CurrentSettings();
+    let InUse = key == S.Model || key == models::VAD_KEY || (S.PartialText && key == models::PARTIAL_KEY);
+    if InUse { return Err("Ce modèle est utilisé par les réglages actuels.".into()); }
+    models::Delete(&S.ModelsDir(), &key)
+}
+
+#[tauri::command]
+pub fn open_models_dir() -> Result<(), String> {
+    let Dir = crate::CurrentSettings().ModelsDir();
+    std::fs::create_dir_all(&Dir).map_err(|e| e.to_string())?;
+    std::process::Command::new("explorer.exe").arg(&Dir).spawn().map_err(|e| e.to_string())?;
+    Ok(())
+}

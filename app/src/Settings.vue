@@ -1,0 +1,287 @@
+<script setup lang="ts">
+// Fenêtre de réglages (§ 8) : modèle, texte en cours, micro, pause de fin, raccourci, « à la ligne »,
+// téléchargement des modèles avec progression
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { invoke } from '@tauri-apps/api/core'
+import { listen, type UnlistenFn } from '@tauri-apps/api/event'
+
+type Shortcut = 'doubleCtrl' | 'ctrlAltSpace'
+interface SettingsData {
+  model: string; partialText: boolean; micName: string | null; hangoverMs: number
+  shortcut: Shortcut; newLineShift: boolean; modelsDir: string | null
+}
+interface ModelStatus { key: string; label: string; note: string; size: number; installed: boolean; selectable: boolean }
+interface ModelsView { dir: string; models: ModelStatus[]; missing: string[]; downloading: string[] }
+interface DownloadEvent { key: string; done: number; total: number; phase: 'progress' | 'done' | 'error' | 'cancelled'; message: string | null }
+type EngineState = 'loading' | 'idle' | 'listening' | 'speech' | 'busy' | 'error'
+
+const Saved = ref<SettingsData | null>(null)
+const Draft = ref<SettingsData | null>(null)
+const Models = ref<ModelsView | null>(null)
+const Mics = ref<string[]>([])
+const Engine = ref<EngineState>('loading')
+const EngineDetail = ref<string | null>(null)
+const Progress = ref<Record<string, { Done: number; Total: number }>>({})
+const Errors = ref<Record<string, string>>({})
+const Message = ref<{ Kind: 'ok' | 'err'; Text: string } | null>(null)
+const Saving = ref(false)
+const Listeners: UnlistenFn[] = []
+
+const VadKey = 'silero-v5.1.2'
+const PartialKey = 'base'
+
+const Selectable = computed(() => Models.value?.models.filter(M => M.selectable) ?? [])
+const Vad = computed(() => Models.value?.models.find(M => M.key === VadKey))
+const ByKey = (K: string) => Models.value?.models.find(M => M.key === K)
+const Dirty = computed(() => JSON.stringify(Draft.value) !== JSON.stringify(Saved.value))
+// modèles requis par le brouillon et absents
+const DraftMissing = computed(() => {
+  if (!Draft.value) return []
+  const Need = [VadKey, Draft.value.model]
+  if (Draft.value.partialText && Draft.value.model !== PartialKey) Need.push(PartialKey)
+  return Need.filter(K => !ByKey(K)?.installed)
+})
+const MissingSize = computed(() => DraftMissing.value.reduce((A, K) => A + (ByKey(K)?.size ?? 0), 0))
+const CanSave = computed(() => Dirty.value && DraftMissing.value.length === 0 && !Saving.value)
+
+const EngineLabel = computed(() => ({
+  loading: 'Chargement des modèles…', idle: 'Prêt : double Ctrl pour dicter', listening: 'À l’écoute',
+  speech: 'À l’écoute', busy: 'À l’écoute', error: EngineDetail.value ?? 'À configurer'
+}[Engine.value]))
+const ShortcutText = computed(() => Draft.value?.shortcut === 'ctrlAltSpace' ? 'Ctrl+Alt+Espace' : 'double Ctrl')
+
+function Mo(Bytes: number) {
+  return Bytes >= 1e9 ? (Bytes / 1e9).toFixed(1).replace('.', ',') + ' Go' : Math.round(Bytes / 1e6) + ' Mo'
+}
+function Pct(K: string) {
+  const P = Progress.value[K]
+  return P && P.Total ? Math.floor((P.Done / P.Total) * 100) : 0
+}
+const IsDownloading = (K: string) => K in Progress.value
+
+async function Refresh() {
+  Models.value = await invoke<ModelsView>('get_models')
+  for (const K of Models.value.downloading) if (!(K in Progress.value)) Progress.value[K] = { Done: 0, Total: 0 }
+}
+
+async function Download(K: string) {
+  delete Errors.value[K]
+  Progress.value[K] = { Done: 0, Total: ByKey(K)?.size ?? 0 }
+  try { await invoke('download_model', { key: K }) } catch (E) { Errors.value[K] = String(E); delete Progress.value[K] }
+}
+async function DownloadMissing() { for (const K of DraftMissing.value) if (!IsDownloading(K)) await Download(K) }
+async function Cancel(K: string) { await invoke('cancel_download', { key: K }) }
+async function Remove(K: string) {
+  try { await invoke('delete_model', { key: K }); await Refresh() } catch (E) { Errors.value[K] = String(E) }
+}
+
+async function Save() {
+  if (!Draft.value) return
+  Saving.value = true
+  try {
+    const Reloaded = await invoke<boolean>('save_settings', { settings: Draft.value })
+    Saved.value = JSON.parse(JSON.stringify(Draft.value))
+    Message.value = { Kind: 'ok', Text: Reloaded ? 'Réglages enregistrés, modèles rechargés.' : 'Réglages enregistrés.' }
+  } catch (E) {
+    Message.value = { Kind: 'err', Text: String(E) }
+  } finally {
+    Saving.value = false
+    window.setTimeout(() => { Message.value = null }, 4000)
+  }
+}
+function Revert() { Draft.value = JSON.parse(JSON.stringify(Saved.value)) }
+
+onMounted(async () => {
+  Saved.value = await invoke<SettingsData>('get_settings')
+  Revert()
+  Engine.value = await invoke<EngineState>('engine_state')
+  Mics.value = await invoke<string[]>('list_mics')
+  await Refresh()
+  Listeners.push(await listen<DownloadEvent>('download', async (Ev) => {
+    const D = Ev.payload
+    if (D.phase === 'progress') { Progress.value[D.key] = { Done: D.done, Total: D.total }; return }
+    delete Progress.value[D.key]
+    if (D.phase === 'error') Errors.value[D.key] = D.message ?? 'Échec du téléchargement'
+    await Refresh()
+  }))
+  Listeners.push(await listen<{ type: string; state: EngineState; detail: string | null }>('engine', (Ev) => {
+    Engine.value = Ev.payload.state
+    EngineDetail.value = Ev.payload.detail
+  }))
+})
+onUnmounted(() => Listeners.forEach(U => U()))
+</script>
+
+<template>
+  <div class="page" v-if="Draft && Models">
+    <header>
+      <span class="logo"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="5.5" y="1.5" width="5" height="8.5" rx="2.5" /><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2" /></svg></span>
+      <div class="titles">
+        <h1>Whisper_soft</h1>
+        <p class="state" :class="'e-' + Engine"><i />{{ EngineLabel }}</p>
+      </div>
+    </header>
+
+    <section v-if="DraftMissing.length" class="banner">
+      <div>
+        <b>Modèles à télécharger</b>
+        <span>{{ DraftMissing.map(K => ByKey(K)?.label ?? K).join(', ') }} · {{ Mo(MissingSize) }}. Tout reste sur ce PC : aucune donnée audio n’est envoyée.</span>
+      </div>
+      <button class="primary" type="button" :disabled="DraftMissing.every(IsDownloading)" @click="DownloadMissing">Télécharger</button>
+    </section>
+
+    <h2>Reconnaissance</h2>
+    <section class="card">
+      <div class="models" role="radiogroup" aria-label="Modèle principal">
+        <label v-for="M in Selectable" :key="M.key" class="model" :class="{ sel: Draft.model === M.key }">
+          <input type="radio" name="model" :value="M.key" v-model="Draft.model" />
+          <span class="radio" />
+          <span class="mtext">
+            <span class="mname">{{ M.label }} <small>{{ Mo(M.size) }}</small><em v-if="M.key === 'small'">recommandé</em></span>
+            <span class="mnote">{{ M.note }}</span>
+            <span v-if="Errors[M.key]" class="err">{{ Errors[M.key] }}</span>
+          </span>
+          <span class="mstate">
+            <template v-if="IsDownloading(M.key)">
+              <span class="bar"><span :style="{ width: Pct(M.key) + '%' }" /></span>
+              <span class="pct">{{ Pct(M.key) }} %</span>
+              <button type="button" class="link" @click.prevent="Cancel(M.key)">Annuler</button>
+            </template>
+            <template v-else-if="M.installed">
+              <span class="chip ok">Installé</span>
+              <button v-if="M.key !== Saved?.model && !(Saved?.partialText && M.key === PartialKey)" type="button" class="link" @click.prevent="Remove(M.key)">Supprimer</button>
+            </template>
+            <button v-else type="button" class="secondary" @click.prevent="Download(M.key)">Télécharger</button>
+          </span>
+        </label>
+      </div>
+      <div class="row">
+        <div class="rtext"><b>Texte en cours de dictée</b><span>Aperçu dans le HUD pendant que vous parlez (modèle Base, priorité basse).</span></div>
+        <label class="toggle"><input type="checkbox" v-model="Draft.partialText" /><span /></label>
+      </div>
+      <div class="row" v-if="Vad">
+        <div class="rtext"><b>{{ Vad.label }}</b><span>Découpe la dictée à chaque pause et ignore le bruit. {{ Mo(Vad.size) }}.</span>
+          <span v-if="Errors[Vad.key]" class="err">{{ Errors[Vad.key] }}</span></div>
+        <span class="mstate">
+          <template v-if="IsDownloading(Vad.key)"><span class="bar"><span :style="{ width: Pct(Vad.key) + '%' }" /></span></template>
+          <span v-else-if="Vad.installed" class="chip ok">Installé</span>
+          <button v-else type="button" class="secondary" @click="Download(Vad.key)">Télécharger</button>
+        </span>
+      </div>
+    </section>
+
+    <h2>Dictée</h2>
+    <section class="card">
+      <div class="row">
+        <div class="rtext"><b>Micro</b><span>Entrée audio utilisée pendant l’écoute.</span></div>
+        <select v-model="Draft.micName">
+          <option :value="null">Micro par défaut de Windows</option>
+          <option v-for="M in Mics" :key="M" :value="M">{{ M }}</option>
+        </select>
+      </div>
+      <div class="row">
+        <div class="rtext"><b>Raccourci</b><span>Active ou coupe l’écoute dans n’importe quelle fenêtre.</span></div>
+        <div class="seg" role="radiogroup" aria-label="Raccourci">
+          <button type="button" :class="{ on: Draft.shortcut === 'doubleCtrl' }" @click="Draft.shortcut = 'doubleCtrl'">Double Ctrl</button>
+          <button type="button" :class="{ on: Draft.shortcut === 'ctrlAltSpace' }" @click="Draft.shortcut = 'ctrlAltSpace'">Ctrl+Alt+Espace</button>
+        </div>
+      </div>
+      <div class="row col">
+        <div class="rtext"><b>Pause de fin de phrase <output>{{ Draft.hangoverMs }} ms</output></b>
+          <span>Silence après lequel la phrase est transcrite et insérée. Plus court : plus réactif, mais risque de couper une phrase hésitante.</span></div>
+        <input type="range" min="300" max="2000" step="50" v-model.number="Draft.hangoverMs" aria-label="Pause de fin de phrase" />
+      </div>
+      <div class="row">
+        <div class="rtext"><b>« À la ligne » envoie Maj+Entrée</b><span>Pour les messageries (Teams, Slack…) où Entrée envoie le message.</span></div>
+        <label class="toggle"><input type="checkbox" v-model="Draft.newLineShift" /><span /></label>
+      </div>
+    </section>
+
+    <h2>Stockage</h2>
+    <section class="card">
+      <div class="row">
+        <div class="rtext"><b>Dossier des modèles</b><span class="path">{{ Models.dir }}</span></div>
+        <button type="button" class="secondary" @click="invoke('open_models_dir')">Ouvrir</button>
+      </div>
+    </section>
+
+    <footer>
+      <span class="msg" :class="Message?.Kind">{{ Message?.Text ?? (DraftMissing.length && Dirty ? 'Téléchargez d’abord les modèles requis.' : 'Raccourci actuel : ' + ShortcutText) }}</span>
+      <button type="button" class="secondary" :disabled="!Dirty" @click="Revert">Annuler</button>
+      <button type="button" class="primary" :disabled="!CanSave" @click="Save">{{ Saving ? 'Enregistrement…' : 'Enregistrer' }}</button>
+    </footer>
+  </div>
+</template>
+
+<style scoped>
+.page { max-width: 640px; margin: 0 auto; padding: 20px 24px 84px; }
+header { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+.logo { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--page); flex: none; }
+.logo svg { width: 20px; height: 20px; }
+h1 { font: 600 20px/1.2 "Segoe UI Variable Display", var(--font); margin: 0; }
+.state { margin: 2px 0 0; color: var(--ink2); font-size: 13px; display: flex; align-items: center; gap: 6px; }
+.state i { width: 8px; height: 8px; border-radius: 50%; background: var(--ink3); }
+.e-idle i { background: var(--ok); } .e-listening i, .e-speech i, .e-busy i { background: var(--accent); } .e-error i { background: var(--warn); }
+h2 { font-size: 14px; font-weight: 600; margin: 22px 0 8px; }
+.card { background: var(--card); border: 1px solid var(--stroke); border-radius: 8px; overflow: hidden; }
+.row { display: flex; align-items: center; gap: 16px; padding: 14px 16px; border-top: 1px solid var(--stroke); }
+.card > .row:first-child { border-top: 0; }
+.row.col { flex-direction: column; align-items: stretch; gap: 10px; }
+.rtext { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rtext span { color: var(--ink2); font-size: 12.5px; }
+.rtext output { font-weight: 400; color: var(--ink2); margin-left: 6px; font-variant-numeric: tabular-nums; }
+.path { font-family: "Cascadia Mono", Consolas, monospace; font-size: 12px !important; overflow-wrap: anywhere; user-select: text; }
+.err { color: var(--err) !important; }
+
+.banner { display: flex; align-items: center; gap: 16px; padding: 14px 16px; border-radius: 8px; background: var(--accentSoft); border: 1px solid var(--stroke); }
+.banner div { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.banner span { color: var(--ink2); font-size: 12.5px; }
+
+.models { display: flex; flex-direction: column; }
+.model { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--stroke); cursor: pointer; }
+.model:first-child { border-top: 0; }
+.model:hover { background: var(--accentSoft); }
+.model input { position: absolute; opacity: 0; pointer-events: none; }
+.radio { width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--ink3); flex: none; box-sizing: border-box; display: grid; place-items: center; }
+.model.sel .radio { border: 5px solid var(--accent); }
+.model input:focus-visible + .radio { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mtext { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mname { font-weight: 600; }
+.mname small { font-weight: 400; color: var(--ink2); margin-left: 6px; }
+.mname em { font-style: normal; font-size: 11px; font-weight: 600; color: var(--accent); border: 1px solid var(--accent); border-radius: 10px; padding: 0 7px; margin-left: 8px; }
+.mnote { color: var(--ink2); font-size: 12.5px; }
+.mstate { display: flex; align-items: center; gap: 10px; flex: none; }
+.chip { font-size: 12px; padding: 2px 8px; border-radius: 10px; }
+.chip.ok { color: var(--ok); background: var(--okSoft); }
+.bar { width: 90px; height: 4px; border-radius: 2px; background: var(--stroke2); overflow: hidden; }
+.bar span { display: block; height: 100%; background: var(--accent); transition: width .2s; }
+.pct { font-size: 12px; color: var(--ink2); font-variant-numeric: tabular-nums; width: 34px; text-align: right; }
+
+button { font: inherit; font-size: 13px; border-radius: 4px; padding: 5px 14px; cursor: pointer; border: 1px solid var(--stroke2); background: var(--card); color: var(--ink); }
+button:hover:not(:disabled) { background: var(--accentSoft); }
+button:disabled { opacity: .45; cursor: default; }
+button:focus-visible, select:focus-visible, input[type=range]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.primary { background: var(--accent); color: var(--page); border-color: transparent; font-weight: 600; }
+.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
+.link { border: 0; background: none; color: var(--accent); padding: 2px 4px; }
+.link:hover:not(:disabled) { background: none; text-decoration: underline; }
+select { font: inherit; font-size: 13px; padding: 5px 8px; border-radius: 4px; border: 1px solid var(--stroke2); background: var(--card); color: var(--ink); max-width: 260px; }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+
+.seg { display: inline-flex; border: 1px solid var(--stroke2); border-radius: 4px; overflow: hidden; flex: none; }
+.seg button { border: 0; border-radius: 0; border-left: 1px solid var(--stroke2); }
+.seg button:first-child { border-left: 0; }
+.seg button.on { background: var(--accent); color: var(--page); font-weight: 600; }
+
+.toggle { position: relative; width: 40px; height: 20px; flex: none; cursor: pointer; }
+.toggle input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.toggle span { position: absolute; inset: 0; border-radius: 10px; border: 1px solid var(--ink2); transition: background .15s; pointer-events: none; }
+.toggle span::after { content: ""; position: absolute; left: 4px; top: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--ink2); transition: transform .15s, background .15s; }
+.toggle input:checked + span { background: var(--accent); border-color: var(--accent); }
+.toggle input:checked + span::after { transform: translateX(20px); background: var(--page); }
+.toggle input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+footer { position: fixed; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 8px; padding: 12px 24px; background: var(--page); border-top: 1px solid var(--stroke); }
+.msg { flex: 1; font-size: 12.5px; color: var(--ink2); }
+.msg.ok { color: var(--ok); } .msg.err { color: var(--err); }
+</style>

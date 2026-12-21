@@ -87,11 +87,21 @@ pub struct MicInfo {
     pub Rate: u32,
 }
 
-/// Micro par défaut. Le flux n'est pas Send : le créer et le libérer sur le même thread.
-pub fn StartMic(Tx: Sender<Vec<f32>>, BufferMs: u32) -> Result<(cpal::Stream, MicInfo), String> {
+fn DeviceName(D: &cpal::Device) -> String {
+    D.description().map(|d| format!("{d}")).unwrap_or_else(|_| "?".into())
+}
+
+/// Noms des entrées audio disponibles (pour les réglages)
+pub fn ListMics() -> Vec<String> {
+    cpal::default_host().input_devices().map(|it| it.map(|d| DeviceName(&d)).collect()).unwrap_or_default()
+}
+
+/// Micro `Name` (ou par défaut si absent / introuvable). Le flux n'est pas Send : le créer et le libérer sur le même thread.
+pub fn StartMic(Tx: Sender<Vec<f32>>, BufferMs: u32, Name: Option<&str>) -> Result<(cpal::Stream, MicInfo), String> {
     let Host = cpal::default_host();
-    let Dev = Host.default_input_device().ok_or("aucun micro par défaut")?;
-    let Name = Dev.description().map(|d| format!("{d}")).unwrap_or_else(|_| "?".into());
+    let Chosen = Name.and_then(|n| Host.input_devices().ok()?.find(|d| DeviceName(d) == n));
+    let Dev = match Chosen { Some(D) => D, None => Host.default_input_device().ok_or("aucun micro par défaut")? };
+    let Name = DeviceName(&Dev);
     let Cfg = Dev.default_input_config().map_err(|e| e.to_string())?;
     let Info = MicInfo { Name, Rate: Cfg.sample_rate() };
     let Ch = Cfg.channels() as usize;

@@ -20,6 +20,12 @@
     --shadow: 0 4px 10px rgba(0, 0, 0, .4), 0 0 2px rgba(0, 0, 0, .5);
   }
 }
-html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+html, body { margin: 0; height: 100%; }
 body { font: 13px/1.4 var(--font); color: var(--ink); user-select: none; -webkit-user-select: none; }
-#app { height: 100%; display: flex; align-items: flex-end; justify-content: center; }
+/* HUD : fenêtre transparente, capsule centrée en bas */
+html[data-window="hud"], html[data-window="hud"] body { background: transparent; overflow: hidden; }
+html[data-window="hud"] #app { height: 100%; display: flex; align-items: flex-end; justify-content: center; }
+/* Réglages : fond de fenêtre Windows 11 */
+html[data-window="settings"] { --page: #f3f3f3; --card: #fbfbfb; color-scheme: light; }
+@media (prefers-color-scheme: dark) { html[data-window="settings"] { --page: #202020; --card: #2b2b2b; color-scheme: dark; } }
+html[data-window="settings"] body { background: var(--page); font-size: 14px; }
