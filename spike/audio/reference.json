@@ -1,0 +1,26 @@
+﻿[
+    {
+        "File":  "phrase1.wav",
+        "Text":  "Bonjour à tous, je vous confirme la réunion de demain à dix heures dans la salle du troisième étage."
+    },
+    {
+        "File":  "phrase2.wav",
+        "Text":  "Il faudra redémarrer le serveur de fichiers après la mise à jour de sécurité de mardi."
+    },
+    {
+        "File":  "phrase3.wav",
+        "Text":  "Pensez à vérifier que le script PowerShell tourne bien avec les droits administrateur."
+    },
+    {
+        "File":  "phrase4.wav",
+        "Text":  "Le déploiement de Windows 11 sur les quarante postes du service comptable est prévu pour janvier."
+    },
+    {
+        "File":  "phrase5.wav",
+        "Text":  "Merci de m\u0027envoyer le compte rendu avant vendredi midi."
+    },
+    {
+        "File":  "enchaine.wav",
+        "Text":  "Bonjour à tous, je vous confirme la réunion de demain à dix heures dans la salle du troisième étage. Il faudra redémarrer le serveur de fichiers après la mise à jour de sécurité de mardi. Pensez à vérifier que le script PowerShell tourne bien avec les droits administrateur. Le déploiement de Windows 11 sur les quarante postes du service comptable est prévu pour janvier. Merci de m\u0027envoyer le compte rendu avant vendredi midi."
+    }
+]

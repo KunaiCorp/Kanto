@@ -1,0 +1,31 @@
+[package]
+name = "whisper-soft-core"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Cœur de Whisper_soft : audio, VAD Silero en flux, whisper.cpp, commandes, insertion, double Ctrl"
+
+[lib]
+name = "ws_core"
+
+[dependencies]
+cpal = "0.18"
+hound = "3.5"
+serde = { version = "1", features = ["derive"] }
+
+[dependencies.windows-sys]
+version = "0.61"
+features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Gdi",
+  "Win32_Security",
+  "Win32_System_DataExchange",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Memory",
+  "Win32_System_Threading",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_WindowsAndMessaging",
+]
+
+[build-dependencies]
+bindgen = "0.73"

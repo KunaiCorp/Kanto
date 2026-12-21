@@ -1,0 +1,25 @@
+/* Jetons Fluent (Windows 11), repris de mockups/hud-v1.html ; thème suivi du système */
+:root {
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --ink: #1b1b1b; --ink2: #5d5d5d; --ink3: #8a8a8a;
+  --surf: rgba(249, 249, 249, .97); --stroke: rgba(0, 0, 0, .09); --stroke2: rgba(0, 0, 0, .16);
+  --accent: #005fb8; --accentSoft: rgba(0, 95, 184, .12);
+  --warn: #9d5d00; --warnSoft: rgba(157, 93, 0, .12);
+  --err: #c42b1c; --errSoft: rgba(196, 43, 28, .1);
+  --ok: #0f7b0f; --okSoft: rgba(15, 123, 15, .11);
+  --shadow: 0 4px 10px rgba(0, 0, 0, .16), 0 0 2px rgba(0, 0, 0, .14);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #fff; --ink2: #c8c8c8; --ink3: #9a9a9a;
+    --surf: rgba(44, 44, 44, .97); --stroke: rgba(255, 255, 255, .08); --stroke2: rgba(255, 255, 255, .16);
+    --accent: #60cdff; --accentSoft: rgba(96, 205, 255, .14);
+    --warn: #fce100; --warnSoft: rgba(252, 225, 0, .12);
+    --err: #ff99a4; --errSoft: rgba(255, 153, 164, .12);
+    --ok: #6ccb5f; --okSoft: rgba(108, 203, 95, .13);
+    --shadow: 0 4px 10px rgba(0, 0, 0, .4), 0 0 2px rgba(0, 0, 0, .5);
+  }
+}
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+body { font: 13px/1.4 var(--font); color: var(--ink); user-select: none; -webkit-user-select: none; }
+#app { height: 100%; display: flex; align-items: flex-end; justify-content: center; }

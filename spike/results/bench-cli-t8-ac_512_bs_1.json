@@ -1,0 +1,100 @@
+{
+ "AudioSecPerPhrase": 5.686999999999999,
+ "Results": [
+  {
+   "Model": "base",
+   "Threads": 8,
+   "Extra": "-ac 512 -bs 1",
+   "LoadMs": 511,
+   "PerPhraseMs": 562,
+   "Rtf": 0.099,
+   "Wer": 0.105,
+   "Size": 141,
+   "Texts": [
+    "Bonjour à tous, je vous confirme la réunion de demain à 10h dans la salle du troisième étage.",
+    "Il faudra redémarrer le serveur de fichiers après la mise à jour de sécurité de mardi.",
+    "Pensez à vérifier que le script pas-wechel tourne bien avec les droits administrateurs.",
+    "Le déploiement du Windows ont sur les 40 postes du service comptable et prévu pour janvier.",
+    "Merci de m'envoyer le compte rendu avant vendredi midi."
+   ],
+   "Rc": 0,
+   "Backend": ""
+  },
+  {
+   "Model": "small",
+   "Threads": 8,
+   "Extra": "-ac 512 -bs 1",
+   "LoadMs": 1723,
+   "PerPhraseMs": 1747,
+   "Rtf": 0.307,
+   "Wer": 0.059,
+   "Size": 465,
+   "Texts": [
+    "Bonjour à tous, je vous confirme la réunion de demain à 10h dans la salle du 3ème étage.",
+    "Il faudra redémarrer le serveur de fichier après la mise à jour de sécurité de mardi.",
+    "pensez à vérifier que le script PowerShell tourne bien avec les droits administrateurs.",
+    "Le déploiement de Windows 11 sur les 40 postes du service comptable est prévu pour janvier.",
+    "Merci de m'envoyer le compte rendu avant vendredi midi."
+   ],
+   "Rc": 0,
+   "Backend": ""
+  },
+  {
+   "Model": "medium-q5_0",
+   "Threads": 8,
+   "Extra": "-ac 512 -bs 1",
+   "LoadMs": 944,
+   "PerPhraseMs": 5226,
+   "Rtf": 0.919,
+   "Wer": 0.047,
+   "Size": 514,
+   "Texts": [
+    "Bonjour à tous, je vous confirme la réunion de demain à 10h dans la salle du 3e étage.",
+    "Il faudra redémarrer le serveur de fichiers après la mise à jour de sécurité de mardi.",
+    "Pensez à vérifier que le script PowerShell tourne bien avec les droits administrateurs.",
+    "Le déploiement de Windows 11 sur les 40 postes du service comptable est prévu pour janvier.",
+    "Merci de m'envoyer le compte rendu avant vendredi midi."
+   ],
+   "Rc": 0,
+   "Backend": ""
+  },
+  {
+   "Model": "large-v3-turbo-q8_0",
+   "Threads": 8,
+   "Extra": "-ac 512 -bs 1",
+   "LoadMs": 1663,
+   "PerPhraseMs": 6345,
+   "Rtf": 1.116,
+   "Wer": 0.036,
+   "Size": 833,
+   "Texts": [
+    "Bonjour à tous, je vous confirme la réunion de demain à 10h dans la salle du troisième étage.",
+    "Il faudra redémarrer le serveur de fichiers après la mise à jour de sécurité de mardi.",
+    "Pensez à vérifier que le script PowerShell tourne bien avec les droits administrateurs.",
+    "Le déploiement de Windows 11 sur les 40 postes du service comptable est prévu pour janvier.",
+    "Merci de m'envoyer le compte rendu avant vendredi midi."
+   ],
+   "Rc": 0,
+   "Backend": ""
+  },
+  {
+   "Model": "large-v3-turbo-q5_0",
+   "Threads": 8,
+   "Extra": "-ac 512 -bs 1",
+   "LoadMs": 1284,
+   "PerPhraseMs": 8560,
+   "Rtf": 1.505,
+   "Wer": 0.036,
+   "Size": 547,
+   "Texts": [
+    "Bonjour à tous, je vous confirme la réunion de demain à 10h dans la salle du troisième étage.",
+    "Il faudra redémarrer le serveur de fichiers après la mise à jour de sécurité de mardi.",
+    "Pensez à vérifier que le script PowerShell tourne bien avec les droits administrateurs.",
+    "Le déploiement de Windows 11 sur les 40 postes du service comptable est prévu pour janvier.",
+    "Merci de m'envoyer le compte rendu avant vendredi midi."
+   ],
+   "Rc": 0,
+   "Backend": ""
+  }
+ ]
+}

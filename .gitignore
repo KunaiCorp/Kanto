@@ -1,0 +1,14 @@
+.tools/
+target/
+node_modules/
+app/dist/
+app/src-tauri/gen/
+spike/bin/
+spike/models/
+spike/input-test/target/
+spike/pipeline/target/
+spike/audio/*.txt
+tauri-build.log
+*.key
+*.pem
+*.pfx

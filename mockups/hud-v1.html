@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Whisper_soft · HUD · maquette v1</title>
+<style>
+/* Maquette HUD Whisper_soft : 3 directions, rendu Fluent (Windows 11) */
+:root{
+  --font:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+  --display:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;
+}
+[data-theme=light]{
+  --page:#ebebeb; --ink:#1b1b1b; --ink2:#5d5d5d; --ink3:#8a8a8a;
+  --surf:rgba(249,249,249,.97); --surf2:#ffffff; --stroke:rgba(0,0,0,.09); --stroke2:rgba(0,0,0,.16);
+  --accent:#005fb8; --accentSoft:rgba(0,95,184,.12); --warn:#9d5d00; --warnSoft:rgba(157,93,0,.12);
+  --err:#c42b1c; --errSoft:rgba(196,43,28,.1); --ok:#0f7b0f; --okSoft:rgba(15,123,15,.11);
+  --shadow:0 8px 16px rgba(0,0,0,.14),0 0 2px rgba(0,0,0,.12);
+  --wall:#c9d3df; --wall2:#aebdcf; --taskbar:rgba(238,238,238,.94); --win:#fbfbfb; --winbar:#f3f3f3; --tool:#f6f6f6;
+}
+[data-theme=dark]{
+  --page:#1c1c1c; --ink:#ffffff; --ink2:#c8c8c8; --ink3:#9a9a9a;
+  --surf:rgba(44,44,44,.97); --surf2:#323232; --stroke:rgba(255,255,255,.08); --stroke2:rgba(255,255,255,.16);
+  --accent:#60cdff; --accentSoft:rgba(96,205,255,.14); --warn:#fce100; --warnSoft:rgba(252,225,0,.12);
+  --err:#ff99a4; --errSoft:rgba(255,153,164,.12); --ok:#6ccb5f; --okSoft:rgba(108,203,95,.13);
+  --shadow:0 8px 16px rgba(0,0,0,.36),0 0 2px rgba(0,0,0,.5);
+  --wall:#1f2a38; --wall2:#14202e; --taskbar:rgba(32,32,32,.94); --win:#272727; --winbar:#202020; --tool:#2b2b2b;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--page);color:var(--ink);font:14px/1.4 var(--font);display:flex;flex-direction:column}
+
+/* Barre de contrôle de la maquette */
+.ctl{display:flex;flex-wrap:wrap;align-items:center;gap:14px;padding:10px 16px;border-bottom:1px solid var(--stroke)}
+.ctl .tag{font-size:12px;color:var(--ink2);border:1px solid var(--stroke2);border-radius:4px;padding:1px 6px}
+.ctl h1{font:600 15px var(--display);margin:0}
+.grp{display:flex;align-items:center;gap:6px}
+.grp>span{font-size:12px;color:var(--ink2);margin-right:2px}
+.seg{display:inline-flex;border:1px solid var(--stroke2);border-radius:6px;overflow:hidden}
+.seg button{all:unset;cursor:pointer;padding:5px 10px;font-size:13px;border-right:1px solid var(--stroke)}
+.seg button:last-child{border-right:0}
+.seg button:hover{background:var(--accentSoft)}
+.seg button.on{background:var(--accent);color:var(--page);font-weight:600}
+.btn{all:unset;cursor:pointer;padding:5px 12px;border-radius:6px;border:1px solid var(--stroke2);font-size:13px}
+.btn:hover{border-color:var(--accent)}
+.btn:focus-visible,.seg button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.desc{padding:8px 16px 0;color:var(--ink2);font-size:13px;min-height:28px}
+.desc b{color:var(--ink)}
+
+/* Scène : bureau 1280×720 mis à l'échelle */
+.wrap{flex:1;padding:12px 16px 16px;min-height:0;display:flex}
+.fit{flex:1;position:relative;min-height:0}
+.stage{position:absolute;left:0;top:0;width:1280px;height:720px;transform-origin:0 0;overflow:hidden;border-radius:8px;
+  background:radial-gradient(1200px 700px at 70% 20%,var(--wall),var(--wall2));border:1px solid var(--stroke)}
+
+/* Fenêtre cible : Bloc-notes */
+.np{position:absolute;left:150px;top:64px;width:760px;height:500px;background:var(--win);border:1px solid var(--stroke2);border-radius:8px;box-shadow:var(--shadow);display:flex;flex-direction:column;overflow:hidden}
+.np .tb{height:40px;display:flex;align-items:center;padding:0 0 0 14px;background:var(--winbar);font-size:12px;gap:8px}
+.np .tb .dot{width:14px;height:14px;border-radius:3px;background:var(--accent);opacity:.85}
+.np .tb .ttl{flex:1}
+.np .tb .wb{width:46px;height:40px;display:grid;place-items:center;color:var(--ink2)}
+.np .mn{display:flex;gap:18px;padding:6px 14px;font-size:13px;background:var(--tool);border-bottom:1px solid var(--stroke)}
+.np .tx{flex:1;padding:14px 18px;font:15px/1.6 Consolas,"Cascadia Mono",monospace;white-space:pre-wrap;color:var(--ink);overflow:hidden}
+.np .tx .new{background:var(--accentSoft);border-radius:2px;transition:background 1.6s}
+.np .tx .new.old{background:transparent}
+.caret{display:inline-block;width:2px;height:1.2em;vertical-align:-3px;background:var(--ink);animation:blink 1.05s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.np .sb{height:26px;border-top:1px solid var(--stroke);font-size:12px;color:var(--ink2);display:flex;align-items:center;gap:24px;padding:0 14px;background:var(--tool)}
+.np .focus{margin-left:auto;color:var(--ok)}
+
+/* Barre des tâches */
+.task{position:absolute;left:0;right:0;bottom:0;height:48px;background:var(--taskbar);border-top:1px solid var(--stroke);display:flex;align-items:center;justify-content:center;gap:8px}
+.task i{width:36px;height:36px;border-radius:6px;display:block;background:var(--stroke)}
+.task i.act{background:var(--stroke2);box-shadow:inset 0 -3px 0 -1px var(--accent)}
+.tray{position:absolute;right:12px;top:0;height:48px;display:flex;align-items:center;gap:14px;font-size:12px;color:var(--ink)}
+.tray .mic{width:28px;height:28px;border-radius:5px;display:grid;place-items:center}
+.tray .clock{text-align:right;line-height:1.25}
+
+/* Icône micro (SVG inline) */
+.ico{width:16px;height:16px;flex:none}
+
+/* --- Direction A : capsule --- */
+.hudA{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);display:flex;align-items:center;gap:12px;height:44px;padding:0 8px 0 8px;
+  background:var(--surf);border:1px solid var(--stroke);border-radius:22px;box-shadow:var(--shadow);transition:width .25s,opacity .2s;max-width:620px}
+.hudA .orb{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;flex:none}
+.hudA .lbl{font-size:13px;font-weight:600;white-space:nowrap}
+.hudA .txt{font-size:13px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl;text-align:left;max-width:380px;min-width:0}
+.hudA .txt span{direction:ltr;unicode-bidi:plaintext}
+.hudA kbd,.hudC kbd{font:12px var(--font);color:var(--ink2);border:1px solid var(--stroke2);border-bottom-width:2px;border-radius:4px;padding:0 5px;white-space:nowrap}
+.hudA .end{margin-left:auto;padding-right:6px;display:flex;align-items:center;gap:8px}
+.hudA.mini{padding:0 7px}
+.bars{display:flex;align-items:center;gap:2px;height:18px;flex:none}
+.bars b{display:block;width:3px;border-radius:2px;background:var(--accent);height:4px;transition:height .09s}
+
+/* --- Direction B : bulle au curseur texte --- */
+.hudB{position:absolute;display:flex;align-items:center;gap:8px;padding:5px 10px 5px 7px;max-width:440px;
+  background:var(--surf);border:1px solid var(--stroke);border-radius:8px;box-shadow:var(--shadow);font-size:13px;transition:left .15s,top .15s}
+.hudB::before{content:"";position:absolute;left:10px;top:-6px;width:10px;height:10px;background:var(--surf);border-left:1px solid var(--stroke);border-top:1px solid var(--stroke);transform:rotate(45deg)}
+.hudB .ghost{color:var(--ink2);font-style:italic;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl;text-align:left}
+.hudB .ghost span{direction:ltr;unicode-bidi:plaintext}
+.hudB .st{font-weight:600;white-space:nowrap}
+
+/* --- Direction C : bord d'écran + panneau --- */
+.edge{position:absolute;left:0;right:0;top:0;height:3px;background:var(--accent);transform-origin:50% 50%;transition:opacity .2s,transform .09s}
+.hudC{position:absolute;right:16px;top:16px;width:320px;background:var(--surf);border:1px solid var(--stroke);border-radius:8px;box-shadow:var(--shadow);overflow:hidden}
+.hudC .hd{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--stroke)}
+.hudC .hd .st{font-weight:600;font-size:13px}
+.hudC .hd kbd{margin-left:auto}
+.hudC .hist{padding:6px 0;max-height:190px;overflow:hidden}
+.hudC .row{display:grid;grid-template-columns:42px 1fr;gap:8px;padding:5px 12px;font-size:12.5px}
+.hudC .row time{color:var(--ink3);font-variant-numeric:tabular-nums}
+.hudC .row .app{display:block;color:var(--ink3);font-size:11.5px}
+.hudC .row.cmd .t{color:var(--ink2)}
+.hudC .cur{padding:9px 12px;border-top:1px solid var(--stroke);font-size:13px;color:var(--ink2);font-style:italic;min-height:38px;display:flex;align-items:center;gap:10px}
+.hudC .cur .msg{font-style:normal}
+.hudC.collapsed .hist,.hudC.collapsed .cur{display:none}
+.hudC.collapsed{width:auto}
+.hudC.collapsed .hd{border-bottom:0}
+.empty{padding:8px 12px;color:var(--ink3);font-size:12.5px}
+
+/* Couleurs d'état communes */
+.s-idle{color:var(--ink3)} .s-listen{color:var(--accent)} .s-speech{color:var(--accent)} .s-busy{color:var(--accent)}
+.s-done{color:var(--ok)} .s-admin{color:var(--warn)} .s-error{color:var(--err)}
+.bg-idle{background:var(--stroke)} .bg-listen,.bg-speech,.bg-busy{background:var(--accentSoft)} .bg-done{background:var(--okSoft)} .bg-admin{background:var(--warnSoft)} .bg-error{background:var(--errSoft)}
+.spin{width:14px;height:14px;border-radius:50%;border:2px solid var(--accentSoft);border-top-color:var(--accent);animation:sp .8s linear infinite;flex:none}
+@keyframes sp{to{transform:rotate(360deg)}}
+.pulse{animation:pl 1.6s ease-in-out infinite}
+@keyframes pl{50%{opacity:.45}}
+.hidden{display:none!important}
+.sim{position:absolute;left:12px;top:10px;font-size:11px;color:var(--ink2);background:var(--surf);border:1px solid var(--stroke);border-radius:4px;padding:1px 6px}
+@media (prefers-reduced-motion:reduce){.caret,.pulse,.spin{animation:none}}
+</style>
+</head>
+<body data-theme="dark">
+<div class="ctl">
+  <h1>Whisper_soft · HUD</h1><span class="tag">Maquette v1</span>
+  <div class="grp"><span>Direction</span><div class="seg" id="dirs"></div></div>
+  <div class="grp"><span>État</span><div class="seg" id="states"></div></div>
+  <button class="btn" id="play" type="button">▶ Rejouer la démo</button>
+  <div class="grp"><span>Thème</span><div class="seg" id="themes"></div></div>
+</div>
+<div class="desc" id="desc"></div>
+<div class="wrap"><div class="fit" id="fit">
+  <div class="stage" id="stage">
+    <span class="sim">Bureau simulé : la fenêtre Bloc-notes garde le focus pendant toute la dictée</span>
+    <div class="np">
+      <div class="tb"><span class="dot"></span><span class="ttl">Compte rendu.txt · Bloc-notes</span><span class="wb">–</span><span class="wb">▢</span><span class="wb">✕</span></div>
+      <div class="mn"><span>Fichier</span><span>Modifier</span><span>Affichage</span></div>
+      <div class="tx" id="tx"></div>
+      <div class="sb"><span>Ln 3, Col 1</span><span>UTF-8</span><span class="focus">● Fenêtre active (focus conservé)</span></div>
+    </div>
+    <div class="task"><i></i><i></i><i class="act"></i><i></i><i></i>
+      <div class="tray"><span class="mic" id="trayMic"></span><span class="clock">18:42<br>21/12/2026</span></div>
+    </div>
+    <div id="hud"></div>
+  </div>
+</div></div>
+
+<script>
+// Maquette : toutes les transcriptions sont scriptées (aucun moteur réel)
+const MicSvg = '<svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="5.5" y="1.5" width="5" height="8.5" rx="2.5"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2"/></svg>';
+const MicOffSvg = '<svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="5.5" y="1.5" width="5" height="8.5" rx="2.5"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2M2 2l12 12"/></svg>';
+const CheckSvg = '<svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3 3 7-7"/></svg>';
+const WarnSvg = '<svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M8 2 1.5 13.5h13z"/><path d="M8 6.5v3.5M8 12v.01"/></svg>';
+
+const Dirs = {
+  A: ['A · Capsule (retenue)', '<b>Direction retenue (D12)</b> : capsule au-dessus de la barre des tâches, sur l\'écran de la fenêtre active, déplaçable. État, niveau micro et texte partiel sur une ligne. Au repos : rien à l\'écran, seule l\'icône de la zone de notification indique l\'état. Raccourci : double appui sur Ctrl.'],
+  B: ['B · Au curseur (écartée)', '<b>Bulle accrochée au curseur texte</b> de la fenêtre cible (position du caret via UI Automation, repli sur la souris) : on lit le texte là où il va arriver. Au repos, rien à l\'écran, seulement l\'icône de la zone de notification.'],
+  C: ['C · Bord + panneau (écartée)', '<b>Liseré en haut de l\'écran</b> qui vibre avec la voix + <b>panneau en coin</b> avec l\'historique des dernières phrases insérées et l\'application cible. Le plus informatif, le plus présent.']
+};
+const States = {
+  idle:   ['Repos', 'Écoute coupée', MicOffSvg],
+  listen: ['Écoute', 'À l\'écoute', MicSvg],
+  speech: ['Parole', 'Parole détectée', MicSvg],
+  busy:   ['Transcription', 'Transcription…', null],
+  done:   ['Inséré', 'Inséré', CheckSvg],
+  admin:  ['Fenêtre admin', 'Fenêtre administrateur : Ctrl+V pour coller', WarnSvg],
+  error:  ['Erreur', 'Aucun micro détecté', MicOffSvg]
+};
+const Shortcut = 'Ctrl ×2';
+const Base = 'Compte rendu réunion projet\n\n';
+const Script = [
+  { Text: 'Bonjour à tous, je vous confirme la réunion de demain à 10 h.', Ins: 'Bonjour à tous, je vous confirme la réunion de demain à 10 h. ' },
+  { Text: 'À la ligne.', Ins: '\n', Cmd: '↵ À la ligne' },
+  { Text: "L'ordre du jour sera envoyé dans la matinée.", Ins: "L'ordre du jour sera envoyé dans la matinée. " }
+];
+const S = { Dir: localStorage.getItem('ws.dir') || 'A', Theme: localStorage.getItem('ws.theme') || 'dark', State: 'idle', Partial: '', History: [], Inserted: [], Level: 0, Run: 0 };
+
+function Seg(Id, Items, Cur, On) {
+  const El = document.getElementById(Id); El.innerHTML = '';
+  for (const [K, L] of Items) { const B = document.createElement('button'); B.type = 'button'; B.textContent = L; if (K === Cur) B.className = 'on'; B.onclick = () => On(K); El.appendChild(B); }
+}
+function Controls() {
+  Seg('dirs', Object.entries(Dirs).map(([K, V]) => [K, V[0]]), S.Dir, K => { S.Dir = K; localStorage.setItem('ws.dir', K); Render(); Controls(); });
+  Seg('states', Object.entries(States).map(([K, V]) => [K, V[0]]), S.Run ? null : S.State, K => { S.Run++; Force(K); Controls(); });
+  Seg('themes', [['light', 'Clair'], ['dark', 'Sombre']], S.Theme, K => { S.Theme = K; localStorage.setItem('ws.theme', K); document.body.dataset.theme = K; Controls(); });
+  document.getElementById('desc').innerHTML = Dirs[S.Dir][1];
+}
+function Esc(T) { return T.replace(/[&<>]/g, C => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[C])); }
+
+// Texte du Bloc-notes + caret
+function RenderText() {
+  let H = Esc(Base);
+  S.Inserted.forEach((P, i) => { H += '<span class="new' + (i < S.Inserted.length - 1 ? ' old' : '') + '">' + Esc(P) + '</span>'; });
+  document.getElementById('tx').innerHTML = H + '<span class="caret" id="caret"></span>';
+}
+function Bars(N) { let H = '<span class="bars">'; for (let i = 0; i < N; i++) H += '<b></b>'; return H + '</span>'; }
+function Glyph(St) { return St === 'busy' ? '<span class="spin"></span>' : States[St][2]; }
+function Partial() { return S.Partial ? '<span>' + Esc(S.Partial) + '</span>' : ''; }
+
+function Render() {
+  const St = S.State, Hud = document.getElementById('hud');
+  document.getElementById('trayMic').className = 'mic bg-' + St + ' s-' + St;
+  document.getElementById('trayMic').innerHTML = Glyph(St);
+  let H = '';
+  if (S.Dir === 'A') {
+    const Mini = false;
+    if (St !== 'idle') H = '<div class="hudA' + (Mini ? ' mini' : '') + '">' +
+      '<span class="orb bg-' + St + ' s-' + St + (St === 'listen' ? ' pulse' : '') + '">' + Glyph(St) + '</span>' +
+      (Mini ? '' : '<span class="lbl s-' + St + '">' + States[St][1] + '</span>' +
+        (St === 'speech' ? Bars(5) : '') +
+        (S.Partial && (St === 'speech' || St === 'busy') ? '<span class="txt">' + Partial() + '</span>' : '') +
+        '<span class="end"><kbd>' + Shortcut + '</kbd></span>') +
+      '</div>';
+  } else if (S.Dir === 'B') {
+    if (St !== 'idle') {
+      const ShowText = S.Partial && (St === 'speech' || St === 'busy');
+      H = '<div class="hudB" id="bub"><span class="s-' + St + '" style="display:flex">' + Glyph(St) + '</span>' +
+        (St === 'speech' ? Bars(4) : '') +
+        (ShowText ? '<span class="ghost">' + Partial() + '</span>' : '<span class="st s-' + St + '">' + States[St][1] + '</span>') + '</div>';
+    }
+  } else {
+    const Rows = S.History.slice(-4).map(R => '<div class="row' + (R.Cmd ? ' cmd' : '') + '"><time>' + R.Time + '</time><span class="t">' + Esc(R.Cmd || R.Text) + '<span class="app">→ Bloc-notes</span></span></div>').join('');
+    let Cur = '';
+    if (St === 'speech' || St === 'busy') Cur = (St === 'speech' ? Bars(5) : '<span class="spin"></span>') + '<span>' + Esc(S.Partial || '…') + '</span>';
+    else if (St === 'admin' || St === 'error' || St === 'done') Cur = '<span class="msg s-' + St + '" style="display:flex;gap:8px;align-items:center">' + States[St][2] + States[St][1] + '</span>';
+    else Cur = '<span>Parlez, le texte s\'insère à chaque pause</span>';
+    H = '<div class="edge' + (St === 'idle' ? ' hidden' : '') + '" id="edge" style="background:var(--' + ({ admin: 'warn', error: 'err', done: 'ok' }[St] || 'accent') + ')"></div>' +
+      '<div class="hudC' + (St === 'idle' ? ' collapsed' : '') + '"><div class="hd"><span class="s-' + St + '" style="display:flex">' + Glyph(St) + '</span><span class="st">' + (St === 'idle' ? 'Whisper_soft' : States[St][1]) + '</span><kbd>' + Shortcut + '</kbd></div>' +
+      '<div class="hist">' + (Rows || '<div class="empty">Aucune phrase insérée pour l\'instant</div>') + '</div><div class="cur">' + Cur + '</div></div>';
+  }
+  Hud.innerHTML = H;
+  if (S.Dir === 'B') PlaceBubble();
+}
+// Bulle B : sous le caret, coordonnées ramenées à l'échelle de la scène
+function PlaceBubble() {
+  const B = document.getElementById('bub'), C = document.getElementById('caret'), St = document.getElementById('stage');
+  if (!B || !C) return;
+  const Sc = St.getBoundingClientRect().width / 1280, Cr = C.getBoundingClientRect(), Sr = St.getBoundingClientRect();
+  let X = (Cr.left - Sr.left) / Sc - 14, Y = (Cr.bottom - Sr.top) / Sc + 10;
+  X = Math.min(X, 1280 - 460);
+  B.style.left = X + 'px'; B.style.top = Y + 'px';
+}
+// Niveau micro simulé
+setInterval(() => {
+  const Talking = S.State === 'speech';
+  document.querySelectorAll('.bars b').forEach(b => { b.style.height = (Talking ? 4 + Math.random() * 14 : 4) + 'px'; });
+  const E = document.getElementById('edge');
+  if (E) E.style.transform = 'scaleY(' + (Talking ? 1 + Math.random() * 1.6 : 1) + ')';
+}, 110);
+
+function Now() { const D = new Date(); return String(D.getHours()).padStart(2, '0') + ':' + String(D.getMinutes()).padStart(2, '0'); }
+function Force(K) {
+  S.State = K;
+  S.Partial = (K === 'speech') ? 'Bonjour à tous, je vous confirme la réunion' : (K === 'busy' ? Script[0].Text : '');
+  if (K === 'admin' && !S.History.length) S.History.push({ Time: Now(), Text: Script[0].Text });
+  Render();
+}
+const Wait = Ms => new Promise(R => setTimeout(R, Ms));
+async function Play() {
+  const Id = ++S.Run; const Alive = () => Id === S.Run;
+  S.Inserted = []; S.History = []; S.Partial = ''; RenderText();
+  S.State = 'idle'; Render(); Controls(); await Wait(700); if (!Alive()) return;
+  S.State = 'listen'; Render(); await Wait(1100);
+  for (const Seg of Script) {
+    if (!Alive()) return;
+    S.State = 'speech'; S.Partial = '';
+    for (const W of Seg.Text.split(' ')) { if (!Alive()) return; S.Partial += (S.Partial ? ' ' : '') + W; Render(); await Wait(230); }
+    await Wait(500); if (!Alive()) return;
+    S.State = 'busy'; Render(); await Wait(650); if (!Alive()) return;
+    S.Inserted.push(Seg.Ins); RenderText(); S.History.push({ Time: Now(), Text: Seg.Text, Cmd: Seg.Cmd });
+    S.State = 'done'; S.Partial = ''; Render();
+    setTimeout(() => document.querySelectorAll('.np .new').forEach(e => e.classList.add('old')), 1200);
+    await Wait(800); if (!Alive()) return;
+    S.State = 'listen'; Render(); await Wait(900);
+  }
+  S.Run = 0; Controls();
+}
+function Fit() {
+  const F = document.getElementById('fit'), St = document.getElementById('stage');
+  const Sc = Math.min(F.clientWidth / 1280, F.clientHeight / 720);
+  St.style.transform = 'scale(' + Sc + ')';
+  St.style.left = ((F.clientWidth - 1280 * Sc) / 2) + 'px';
+  if (S.Dir === 'B') PlaceBubble();
+}
+document.getElementById('play').onclick = () => Play();
+document.body.dataset.theme = S.Theme;
+window.addEventListener('resize', Fit);
+RenderText(); Controls(); Render(); Fit(); Play();
+</script>
+</body>
+</html>
