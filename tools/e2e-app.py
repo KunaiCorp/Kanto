@@ -34,7 +34,7 @@ for _ in range(100):
     Hwnd = U.FindWindowW('WsSpikeTarget', None)
     if Hwnd: break
     time.sleep(0.05)
-Edit = U.FindWindowExW(Hwnd, None, 'EDIT', None)
+Edit = U.FindWindowExW(Hwnd, None, os.environ.get('WS_TARGET_EDIT_CLASS', 'EDIT'), None)
 U.keybd_event(0x12, 0, 0, 0); U.keybd_event(0x12, 0, 2, 0)
 U.SetForegroundWindow(Hwnd)
 time.sleep(0.3)

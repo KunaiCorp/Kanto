@@ -274,7 +274,14 @@ fn TapCtrl(HoldMs: u64, Vk: u16, Mark: usize) {
 unsafe extern "system" fn TargetProc(H: HWND, Msg: u32, WP: WPARAM, LP: LPARAM) -> LRESULT {
     match Msg {
         WM_CREATE => {
-            let E = CreateWindowExW(0, W("EDIT").as_ptr(), W("").as_ptr(),
+            // WS_TARGET_EDIT_CLASS=RichEditD2DPT : même contrôle que le Bloc-notes de Windows 11 (msftedit.dll)
+            let Class = std::env::var("WS_TARGET_EDIT_CLASS").unwrap_or("EDIT".into());
+            // RichEditD2DPT n'existe que dans le riched20.dll livré avec le Bloc-notes : WS_TARGET_EDIT_DLL=<chemin>
+            if Class != "EDIT" {
+                let Dll = std::env::var("WS_TARGET_EDIT_DLL").unwrap_or("msftedit.dll".into());
+                if windows_sys::Win32::System::LibraryLoader::LoadLibraryW(W(&Dll).as_ptr()).is_null() { eprintln!("chargement {Dll} impossible"); }
+            }
+            let E = CreateWindowExW(0, W(&Class).as_ptr(), W("").as_ptr(),
                 WS_CHILD | WS_VISIBLE | WS_VSCROLL | (ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN) as u32,
                 0, 0, 600, 400, H, 1 as HMENU, GetModuleHandleW(null()), null());
             SetFocus(E);

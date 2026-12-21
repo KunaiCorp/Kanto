@@ -198,6 +198,9 @@ pub fn ClassName(H: HWND) -> String {
     String::from_utf16_lossy(&B[..N.max(0) as usize])
 }
 
+/// Classes de fenêtre principale où l'on colle toujours au lieu de taper
+const PASTE_CLASSES: &[&str] = &["Notepad"];
+
 /// Insère `Text` dans la fenêtre `Hwnd` (qui doit être au premier plan) selon D20 / D10
 pub fn Insert(Hwnd: HWND, Text: &str, ShiftEnter: bool) -> Method {
     if Text.is_empty() { return Method::Skipped; }
@@ -205,8 +208,11 @@ pub fn Insert(Hwnd: HWND, Text: &str, ShiftEnter: bool) -> Method {
         SetClipboardText(Text, false); // l'utilisateur doit pouvoir le coller : pas d'exclusion
         return Method::Admin;
     }
+    // Bloc-notes de Windows 11 : la frappe simulée (VK_PACKET) y arrive transformée en points (« On peut …… »,
+    // test réel) alors que le même contrôle RichEditD2DPT hébergé ailleurs reçoit le texte intact : collage d'office
+    let ForcePaste = PASTE_CLASSES.contains(&ClassName(Hwnd).as_str());
     // les retours ligne passent toujours par la frappe (Maj+Entrée éventuel) ; sinon presse-papier au-delà du seuil
-    if Text.chars().count() <= TYPE_MAX_CHARS || (ShiftEnter && Text.contains('\n')) {
+    if !ForcePaste && (Text.chars().count() <= TYPE_MAX_CHARS || (ShiftEnter && Text.contains('\n'))) {
         TypeText(Text, ShiftEnter);
         return Method::Typed;
     }

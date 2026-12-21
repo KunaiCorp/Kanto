@@ -381,6 +381,7 @@ fn FinalThread(Cfg: Config, Sink: Sink, S: Arc<Shared>, Final: engine::Engine, J
                 _ => {}
             }
         }
+        crate::journal::Write(&format!("   → {Method:?} dans « {Target} » ({}) : {Shown:?}", insert::ClassName(Fg)));
         Sink(Event::Final { Id: J.Id, Text: Shown, Method, Command, LatencyMs: Latency, InferMs: T.Ms as u64, Target });
         Back(&S);
     }
