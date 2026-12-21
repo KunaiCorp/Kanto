@@ -12,3 +12,4 @@ tauri-build.log
 *.key
 *.pem
 *.pfx
+/target-test/

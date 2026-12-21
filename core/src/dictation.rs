@@ -34,7 +34,8 @@ pub struct Config {
     pub MicName: Option<String>,
     /// « à la ligne » = Maj+Entrée
     pub NewLineShift: bool,
-    pub Gpu: bool,
+    /// None = processeur, Some(n) = GPU n (D18)
+    pub Gpu: Option<i32>,
     /// false : n'insère rien (affichage seul)
     pub Insert: bool,
     /// garde-fou des tests : n'insère que dans les fenêtres de cette classe
@@ -57,7 +58,7 @@ impl Default for Config {
             MicBufferMs: 200,
             MicName: None,
             NewLineShift: false,
-            Gpu: false,
+            Gpu: None,
             Insert: true,
             InsertClass: None,
             FileSource: None,
@@ -315,8 +316,24 @@ fn FinalThread(Cfg: Config, Sink: Sink, S: Arc<Shared>, Final: engine::Engine, J
     let mut LastEndsWithSpace = true;
     for J in JobRx {
         S.FinalBusy.store(true, SeqCst);
-        let R = Final.Transcribe(&J.Samples, Cfg.Threads, None, true);
+        let Dur = J.Samples.len() as f32 / 16_000.0;
+        let mut R = Final.Transcribe(&J.Samples, Cfg.Threads, None, true);
+        // sortie vide ou faite seulement de points (« ... ») alors que le VAD a entendu de la parole : whisper a
+        // décroché (vu en test réel). 2e tentative avec le contexte audio complet avant d'abandonner la phrase.
+        let mut Retry = String::new();
+        if let Some(T) = &R {
+            if text::IsPunctOnly(&T.Text) && Dur >= 0.8 && T.NoSpeech < 0.6 {
+                if let Some(T2) = Final.TranscribeCtx(&J.Samples, Cfg.Threads, None, true, true) {
+                    Retry = format!(" | 2e essai ctx 1500 ({} ms) : {:?}", T2.Ms, T2.Text);
+                    let Ms = T.Ms + T2.Ms;
+                    R = Some(engine::Transcript { Ms, ..T2 });
+                }
+            }
+        }
         S.FinalBusy.store(false, SeqCst);
+        if let Some(T) = &R {
+            crate::journal::Write(&format!("#{} {:.1} s, no_speech {:.2}, {} ms : {:?}{Retry}", J.Id, Dur, T.NoSpeech, T.Ms, T.Text));
+        }
         let Latency = J.SpeechEnd.elapsed().as_millis() as u64;
         let Back = |S: &Shared| if S.Active.load(SeqCst) && !S.Speaking.load(SeqCst) { Sink(Event::State { State: State::Listening, Detail: None }) };
         let Some(T) = R else {
@@ -388,7 +405,8 @@ fn PartialThread(Cfg: Config, Sink: Sink, S: Arc<Shared>, P: engine::Engine) {
         let Dur = Snap.len() as f64 / 16_000.0;
         if let Some(T) = P.Transcribe(&Snap, Cfg.PartialThreads, Some(&S.AbortPartial), false) {
             if S.UttId.load(SeqCst) != Id || !S.Speaking.load(SeqCst) { continue; }
-            Sink(Event::Partial { Id, Text: text::Dedup(&T.Text) });
+            // partiel fait seulement de points : rien à montrer
+            if !text::IsPunctOnly(&T.Text) { Sink(Event::Partial { Id, Text: text::Dedup(&T.Text) }); }
             // D19 : coupure si base dépasse 0,5 × temps réel trois fois de suite
             if T.Ms as f64 > 0.5 * Dur * 1000.0 { Slow += 1 } else { Slow = 0 }
             if Slow >= 3 { S.PartialOn.store(false, SeqCst); }

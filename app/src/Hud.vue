@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // HUD capsule (D12) : état, niveau micro, texte partiel ; ne prend jamais le focus (géré côté Rust)
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { invoke } from '@tauri-apps/api/core'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 
 type BaseState = 'loading' | 'idle' | 'listening' | 'speech' | 'busy' | 'error'
@@ -27,6 +28,14 @@ const FlashMsg = ref<Flash | null>(null)
 const Bars = ref<number[]>([4, 4, 4, 4, 4])
 let FlashTimer = 0
 let Unlisten: UnlistenFn | null = null
+const Capsule = ref<HTMLElement | null>(null)
+let Observer: ResizeObserver | null = null
+
+// D16 : le glisser est géré côté Rust (hook souris) ; il a besoin du rectangle réel de la capsule
+function ReportLayout() {
+  const R = Capsule.value?.getBoundingClientRect()
+  if (R) invoke('hud_layout', { x: R.left, y: R.top, width: R.width, height: R.height })
+}
 
 // État affiché : un flash (inséré, admin, erreur) l'emporte quelques instants sur l'état de fond
 const View = computed(() => {
@@ -81,12 +90,14 @@ function OnEvent(E: HudEvent) {
 
 onMounted(async () => {
   Unlisten = await listen<HudEvent>('hud', (Ev) => OnEvent(Ev.payload))
+  if (Capsule.value) { Observer = new ResizeObserver(ReportLayout); Observer.observe(Capsule.value) }
+  ReportLayout()
 })
-onUnmounted(() => { Unlisten?.() })
+onUnmounted(() => { Unlisten?.(); Observer?.disconnect() })
 </script>
 
 <template>
-  <div class="capsule" :class="'v-' + View">
+  <div ref="Capsule" class="capsule" :class="'v-' + View">
     <span class="orb" :class="{ pulse: View === 'listening' }">
       <span v-if="View === 'busy' || View === 'loading'" class="spin" />
       <svg v-else-if="View === 'done'" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3 3 7-7" /></svg>

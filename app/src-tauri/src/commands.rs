@@ -39,12 +39,12 @@ pub fn engine_state() -> State {
     crate::CurrentState()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_mics() -> Vec<String> {
     ws_core::audio::ListMics()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_models() -> ModelsView {
     let S = crate::CurrentSettings();
     let Dir = S.ModelsDir();
@@ -65,6 +65,7 @@ pub fn save_settings(App: AppHandle, settings: Settings) -> Result<bool, String>
     let Reload = New.EngineKey() != Old.EngineKey() || crate::CurrentState() == State::Error;
     *crate::SETTINGS.lock().unwrap() = Some(New);
     if Reload { crate::Reload(&App); }
+    if crate::CurrentSettings().NeedsBench() && std::env::var("WHISPER_SOFT_NO_BENCH").is_err() { crate::StartBench(&App); }
     Ok(Reload)
 }
 
@@ -106,7 +107,7 @@ pub fn cancel_download(key: String) {
     if let Some(C) = DOWNLOADS.lock().unwrap().as_ref().and_then(|m| m.get(&key)) { C.store(true, SeqCst); }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_model(key: String) -> Result<(), String> {
     let S = crate::CurrentSettings();
     let InUse = key == S.Model || key == models::VAD_KEY || (S.PartialText && key == models::PARTIAL_KEY);
@@ -114,10 +115,53 @@ pub fn delete_model(key: String) -> Result<(), String> {
     models::Delete(&S.ModelsDir(), &key)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn open_models_dir() -> Result<(), String> {
     let Dir = crate::CurrentSettings().ModelsDir();
     std::fs::create_dir_all(&Dir).map_err(|e| e.to_string())?;
     std::process::Command::new("explorer.exe").arg(&Dir).spawn().map_err(|e| e.to_string())?;
     Ok(())
+}
+
+// ---------- HUD (D16) ----------
+
+/// Rectangle de la capsule dans la fenêtre HUD (pixels CSS), pour le glisser et le placement
+#[tauri::command]
+pub fn hud_layout(window: tauri::WebviewWindow, x: f64, y: f64, width: f64, height: f64) {
+    let Scale = window.scale_factor().unwrap_or(1.0);
+    crate::hud::SetCapsule(x, y, width, height, Scale);
+}
+
+#[tauri::command]
+pub fn reset_hud_positions() {
+    crate::hud::ResetPositions();
+}
+
+// ---------- accélération (D18) ----------
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccelView {
+    Gpus: Vec<ws_core::GpuInfo>,
+    Bench: Option<ws_core::bench::BenchResult>,
+    /// le résultat correspond au modèle et au matériel actuels
+    Current: bool,
+    Running: bool,
+    /// périphérique réellement utilisé par le moteur : "cpu" ou "gpu:<n>"
+    Active: String,
+}
+
+#[tauri::command(async)]
+pub fn get_acceleration() -> AccelView {
+    let S = crate::CurrentSettings();
+    let Gpus = ws_core::engine::ListGpus();
+    let Bench = ws_core::bench::Load();
+    let Current = Bench.as_ref().map(|b| ws_core::bench::IsCurrent(b, &S.Model, &Gpus)).unwrap_or(false);
+    let Active = S.ResolveGpu().map(|g| format!("gpu:{g}")).unwrap_or("cpu".into());
+    AccelView { Gpus, Bench, Current, Running: crate::BENCH_RUNNING.load(SeqCst), Active }
+}
+
+#[tauri::command]
+pub fn run_bench(App: AppHandle) {
+    crate::StartBench(&App);
 }

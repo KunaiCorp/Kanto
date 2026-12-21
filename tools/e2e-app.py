@@ -5,7 +5,7 @@ import ctypes, json, os, subprocess, sys, time
 from ctypes import wintypes
 
 Root = 'C:/dev/Whisper_soft'
-Exe = f'{Root}/target/release/whisper-soft.exe'
+Exe = os.environ.get('WS_EXE', f'{Root}/target/release/whisper-soft.exe')
 Wav = sys.argv[1] if len(sys.argv) > 1 else f'{Root}/spike/audio/commandes.wav'
 Shots = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.environ.get('TMPDIR', '.'), 'ws-e2e')
 Expected = sys.argv[3] if len(sys.argv) > 3 else None
@@ -41,7 +41,9 @@ time.sleep(0.3)
 print('cible au premier plan :', U.GetForegroundWindow() == Hwnd)
 
 # réglages et modèles isolés : ne touche ni la config ni les modèles de l'utilisateur
-Env = dict(os.environ, APPDATA=os.path.join(Shots, 'appdata'), WHISPER_SOFT_MODELS=f'{Root}/spike/models', WHISPER_SOFT_FILE=Wav, WHISPER_SOFT_INSERT_CLASS='WsSpikeTarget', WHISPER_SOFT_AUTOSTART='1', WHISPER_SOFT_EXIT_IDLE='1')
+Env = dict(os.environ, APPDATA=os.path.join(Shots, 'appdata'), WHISPER_SOFT_MODELS=f'{Root}/spike/models', WHISPER_SOFT_FILE=Wav, WHISPER_SOFT_INSERT_CLASS='WsSpikeTarget', WHISPER_SOFT_AUTOSTART='1', WHISPER_SOFT_EXIT_IDLE='1',
+           WHISPER_SOFT_NO_BENCH='1', WHISPER_SOFT_MULTI_INSTANCE='1',
+           WHISPER_SOFT_JOURNAL=os.path.join(Shots, 'journal.log'))
 T0 = time.time()
 App = subprocess.Popen([Exe], env=Env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace')
 Lost = 0

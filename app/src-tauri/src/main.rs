@@ -9,6 +9,8 @@
 //   WHISPER_SOFT_AUTOSTART=1   démarre l'écoute dès les modèles chargés
 //   WHISPER_SOFT_EXIT_IDLE=1   quitte au retour au repos après une écoute (tests de bout en bout)
 //   WHISPER_SOFT_SETTINGS=1    ouvre les réglages au démarrage
+//   WHISPER_SOFT_NO_BENCH=1    pas de mini-bench automatique (tests)
+//   WHISPER_SOFT_MULTI_INSTANCE=1  autorise une 2e instance (tests à côté de l'instance de l'utilisateur)
 
 mod commands;
 mod hud;
@@ -25,6 +27,77 @@ static DICTATION: Mutex<Option<Dictation>> = Mutex::new(None);
 static SETTINGS: Mutex<Option<Settings>> = Mutex::new(None);
 static WAS_ACTIVE: AtomicBool = AtomicBool::new(false);
 static LAST_STATE: Mutex<State> = Mutex::new(State::Loading);
+pub static BENCH_RUNNING: AtomicBool = AtomicBool::new(false);
+
+#[derive(serde::Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct BenchEvent {
+    /// running | done
+    Phase: &'static str,
+    Label: Option<String>,
+}
+
+/// Mini-bench CPU / GPU (D18) dans un processus séparé (`whisper-soft.exe --bench <dossier> <modèle>`) :
+/// n'ajoute pas une 3e copie du modèle à l'app, isole l'état ggml / Vulkan du moteur en service, et un
+/// blocage éventuel ne gèle pas l'app (délai de 3 min). Recharge le moteur si le choix change.
+pub fn StartBench(App: &AppHandle) {
+    if BENCH_RUNNING.swap(true, SeqCst) { return; }
+    let S = CurrentSettings();
+    if !models::IsInstalled(&S.ModelsDir(), &S.Model) { BENCH_RUNNING.store(false, SeqCst); return; }
+    let A = App.clone();
+    std::thread::spawn(move || {
+        use std::io::BufRead;
+        use std::os::windows::process::CommandExt;
+        let Before = S.ResolveGpu();
+        let Emit = |Phase: &'static str, Label: Option<String>| { let _ = A.emit_to("settings", "bench", BenchEvent { Phase, Label }); };
+        let Child = std::process::Command::new(std::env::current_exe().unwrap())
+            .arg("--bench").arg(S.ModelsDir()).arg(&S.Model)
+            .stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null())
+            .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+            .spawn();
+        let mut Result: Option<ws_core::bench::BenchResult> = None;
+        if let Ok(mut C) = Child {
+            let Pid = C.id();
+            let Done = std::sync::Arc::new(AtomicBool::new(false));
+            let D2 = Done.clone();
+            // garde-fou : un bench bloqué est tué au bout de 3 minutes
+            std::thread::spawn(move || {
+                for _ in 0..180 { std::thread::sleep(std::time::Duration::from_secs(1)); if D2.load(SeqCst) { return; } }
+                let _ = std::process::Command::new("taskkill").args(["/PID", &Pid.to_string(), "/T", "/F"]).creation_flags(0x0800_0000).status();
+            });
+            for Line in std::io::BufReader::new(C.stdout.take().unwrap()).lines().map_while(Result::ok) {
+                if let Some(L) = Line.strip_prefix("progress:") { Emit("running", Some(L.to_string())); }
+                else if let Some(J) = Line.strip_prefix("result:") { Result = serde_json::from_str(J).ok(); }
+            }
+            let _ = C.wait();
+            Done.store(true, SeqCst);
+        }
+        match &Result {
+            Some(R) => {
+                eprintln!("mini-bench : {:?} → {}", R.Entries.iter().map(|e| (e.Label.clone(), e.Ms)).collect::<Vec<_>>(), R.Chosen);
+                let _ = ws_core::bench::Save(R);
+            }
+            None => eprintln!("mini-bench : échec (processus de mesure interrompu)"),
+        }
+        BENCH_RUNNING.store(false, SeqCst);
+        Emit("done", None);
+        let Now = CurrentSettings();
+        if Result.is_some() && Now.Model == S.Model && Now.Acceleration == "auto" && Now.ResolveGpu() != Before { Reload(&A); }
+    });
+}
+
+/// Mode `--bench <dossier> <modèle>` : mesure et écrit le résultat sur la sortie standard, sans interface
+fn BenchMode(Args: &[String]) -> ! {
+    use std::io::Write;
+    let Threads = std::thread::available_parallelism().map(|n| n.get() as i32).unwrap_or(4);
+    let R = ws_core::bench::Run(std::path::Path::new(&Args[0]), &Args[1], Threads, |L| {
+        println!("progress:{L}");
+        let _ = std::io::stdout().flush();
+    });
+    println!("result:{}", serde_json::to_string(&R).unwrap());
+    let _ = std::io::stdout().flush();
+    std::process::exit(0)
+}
 
 pub fn Toggle() {
     if let Some(D) = DICTATION.lock().unwrap().as_ref() { D.Toggle(); return; }
@@ -94,12 +167,18 @@ fn OnEvent(App: &AppHandle, E: Event) {
 }
 
 fn main() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|App, _Argv, _Cwd| OpenSettings(App)))
+    let Args: Vec<String> = std::env::args().skip(1).collect();
+    if Args.len() == 3 && Args[0] == "--bench" { BenchMode(&Args[1..]); }
+    let mut B = tauri::Builder::default();
+    // tests : une 2e instance isolée doit pouvoir tourner à côté de celle de l'utilisateur
+    if std::env::var("WHISPER_SOFT_MULTI_INSTANCE").is_err() {
+        B = B.plugin(tauri_plugin_single_instance::init(|App, _Argv, _Cwd| OpenSettings(App)));
+    }
+    B
         .invoke_handler(tauri::generate_handler![
             commands::get_settings, commands::save_settings, commands::get_models, commands::list_mics,
             commands::download_model, commands::cancel_download, commands::delete_model, commands::open_models_dir,
-            commands::engine_state,
+            commands::engine_state, commands::hud_layout, commands::reset_hud_positions, commands::get_acceleration, commands::run_bench,
         ])
         .setup(|App| {
             let Handle = App.handle().clone();
@@ -120,6 +199,11 @@ fn main() {
             ws_core::hotkey::Install(Toggle)?;
             if let Err(E) = ws_core::hotkey::SetShortcut(Shortcut) { eprintln!("raccourci : {E}"); }
             Reload(&Handle);
+            if S.NeedsBench() && std::env::var("WHISPER_SOFT_NO_BENCH").is_err() {
+                // laisse le moteur se charger d'abord ; la dictée reste utilisable pendant la mesure
+                let H3 = Handle.clone();
+                std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_secs(5)); StartBench(&H3) });
+            }
             let FirstRun = !models::Missing(&S.ModelsDir(), &S.Model, S.PartialText).is_empty();
             if FirstRun || std::env::var("WHISPER_SOFT_SETTINGS").is_ok() { OpenSettings(&Handle); }
             if std::env::var("WHISPER_SOFT_AUTOSTART").is_ok() {

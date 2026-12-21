@@ -8,12 +8,16 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 type Shortcut = 'doubleCtrl' | 'ctrlAltSpace'
 interface SettingsData {
   model: string; partialText: boolean; micName: string | null; hangoverMs: number
-  shortcut: Shortcut; newLineShift: boolean; modelsDir: string | null
+  shortcut: Shortcut; newLineShift: boolean; modelsDir: string | null; acceleration: string
 }
 interface ModelStatus { key: string; label: string; note: string; size: number; installed: boolean; selectable: boolean }
 interface ModelsView { dir: string; models: ModelStatus[]; missing: string[]; downloading: string[] }
 interface DownloadEvent { key: string; done: number; total: number; phase: 'progress' | 'done' | 'error' | 'cancelled'; message: string | null }
 type EngineState = 'loading' | 'idle' | 'listening' | 'speech' | 'busy' | 'error'
+interface GpuInfo { index: number; name: string; description: string; integrated: boolean }
+interface BenchEntry { backend: string; label: string; ms: number | null; error: string | null }
+interface BenchResult { model: string; audioMs: number; entries: BenchEntry[]; chosen: string }
+interface AccelView { gpus: GpuInfo[]; bench: BenchResult | null; current: boolean; running: boolean; active: string }
 
 const Saved = ref<SettingsData | null>(null)
 const Draft = ref<SettingsData | null>(null)
@@ -25,6 +29,9 @@ const Progress = ref<Record<string, { Done: number; Total: number }>>({})
 const Errors = ref<Record<string, string>>({})
 const Message = ref<{ Kind: 'ok' | 'err'; Text: string } | null>(null)
 const Saving = ref(false)
+const Accel = ref<AccelView | null>(null)
+const BenchLabel = ref<string | null>(null)
+const HudReset = ref(false)
 const Listeners: UnlistenFn[] = []
 
 const VadKey = 'silero-v5.1.2'
@@ -49,6 +56,16 @@ const EngineLabel = computed(() => ({
   speech: 'À l’écoute', busy: 'À l’écoute', error: EngineDetail.value ?? 'À configurer'
 }[Engine.value]))
 const ShortcutText = computed(() => Draft.value?.shortcut === 'ctrlAltSpace' ? 'Ctrl+Alt+Espace' : 'double Ctrl')
+
+function Sec(Ms: number) { return (Ms / 1000).toFixed(2).replace('.', ',') + ' s' }
+function BackendLabel(B: string) {
+  if (B === 'cpu') return 'Processeur'
+  const G = Accel.value?.gpus.find(G => 'gpu:' + G.index === B)
+  return G ? G.description + (G.integrated ? ' (intégré)' : '') : B
+}
+async function RefreshAccel() { Accel.value = await invoke<AccelView>('get_acceleration') }
+async function RunBench() { BenchLabel.value = '…'; await invoke('run_bench'); await RefreshAccel() }
+async function ResetHud() { await invoke('reset_hud_positions'); HudReset.value = true; window.setTimeout(() => { HudReset.value = false }, 2500) }
 
 function Mo(Bytes: number) {
   return Bytes >= 1e9 ? (Bytes / 1e9).toFixed(1).replace('.', ',') + ' Go' : Math.round(Bytes / 1e6) + ' Mo'
@@ -81,6 +98,7 @@ async function Save() {
   try {
     const Reloaded = await invoke<boolean>('save_settings', { settings: Draft.value })
     Saved.value = JSON.parse(JSON.stringify(Draft.value))
+    await RefreshAccel()
     Message.value = { Kind: 'ok', Text: Reloaded ? 'Réglages enregistrés, modèles rechargés.' : 'Réglages enregistrés.' }
   } catch (E) {
     Message.value = { Kind: 'err', Text: String(E) }
@@ -97,6 +115,13 @@ onMounted(async () => {
   Engine.value = await invoke<EngineState>('engine_state')
   Mics.value = await invoke<string[]>('list_mics')
   await Refresh()
+  await RefreshAccel()
+  if (Accel.value?.running) BenchLabel.value = '…'
+  Listeners.push(await listen<{ phase: 'running' | 'done'; label: string | null }>('bench', async (Ev) => {
+    if (Ev.payload.phase === 'running') { BenchLabel.value = Ev.payload.label; if (Accel.value) Accel.value.running = true; return }
+    BenchLabel.value = null
+    await RefreshAccel()
+  }))
   Listeners.push(await listen<DownloadEvent>('download', async (Ev) => {
     const D = Ev.payload
     if (D.phase === 'progress') { Progress.value[D.key] = { Done: D.done, Total: D.total }; return }
@@ -197,6 +222,43 @@ onUnmounted(() => Listeners.forEach(U => U()))
       </div>
     </section>
 
+    <h2>Accélération</h2>
+    <section class="card" v-if="Accel">
+      <div class="row">
+        <div class="rtext"><b>Périphérique de calcul</b><span>En automatique, une phrase de référence est transcrite par le processeur et chaque carte graphique : le plus rapide est retenu.</span></div>
+        <select v-model="Draft.acceleration" aria-label="Périphérique de calcul">
+          <option value="auto">Automatique (mesure)</option>
+          <option value="cpu">Processeur</option>
+          <option v-for="G in Accel.gpus" :key="G.index" :value="'gpu:' + G.index">{{ G.description }}{{ G.integrated ? ' (intégré)' : '' }}</option>
+        </select>
+      </div>
+      <div class="row col">
+        <div class="rtext">
+          <b>Mesure <output v-if="!Accel.running">utilisé : {{ BackendLabel(Accel.active) }}</output></b>
+          <span v-if="Accel.running">Mesure en cours{{ BenchLabel && BenchLabel !== '…' ? ' : ' + BenchLabel : '' }}… La dictée reste utilisable.</span>
+          <span v-else-if="!Accel.bench">Pas encore mesuré (lancée automatiquement avec le modèle installé).</span>
+          <span v-else-if="!Accel.current">Mesure faite pour un autre modèle ou un autre matériel : elle sera refaite.</span>
+          <span v-else>Phrase de {{ Sec(Accel.bench.audioMs) }} avec {{ ByKey(Accel.bench.model)?.label ?? Accel.bench.model }} :</span>
+        </div>
+        <ul v-if="Accel.bench && Accel.current && !Accel.running" class="bench">
+          <li v-for="E in Accel.bench.entries" :key="E.backend" :class="{ win: E.backend === Accel.bench.chosen }">
+            <span>{{ E.label }}</span>
+            <span class="ms">{{ E.ms !== null ? Sec(E.ms) : 'échec' }}</span>
+            <span class="tag">{{ E.backend === Accel.bench.chosen ? 'retenu' : '' }}</span>
+          </li>
+        </ul>
+        <div><button type="button" class="secondary" :disabled="Accel.running" @click="RunBench">{{ Accel.running ? 'Mesure en cours…' : 'Mesurer à nouveau' }}</button></div>
+      </div>
+    </section>
+
+    <h2>HUD</h2>
+    <section class="card">
+      <div class="row">
+        <div class="rtext"><b>Position</b><span>Glissez la capsule à la souris pour la déplacer ; la position est mémorisée pour chaque écran.</span></div>
+        <button type="button" class="secondary" @click="ResetHud">{{ HudReset ? 'Position réinitialisée' : 'Réinitialiser' }}</button>
+      </div>
+    </section>
+
     <h2>Stockage</h2>
     <section class="card">
       <div class="row">
@@ -284,4 +346,9 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 footer { position: fixed; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 8px; padding: 12px 24px; background: var(--page); border-top: 1px solid var(--stroke); }
 .msg { flex: 1; font-size: 12.5px; color: var(--ink2); }
 .msg.ok { color: var(--ok); } .msg.err { color: var(--err); }
+.bench { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.bench li { display: grid; grid-template-columns: 1fr auto 56px; gap: 12px; font-size: 13px; padding: 6px 10px; border-radius: 4px; background: var(--page); }
+.bench li.win { background: var(--okSoft); }
+.bench .ms { font-variant-numeric: tabular-nums; color: var(--ink2); }
+.bench .tag { color: var(--ok); font-size: 12px; font-weight: 600; text-align: right; }
 </style>

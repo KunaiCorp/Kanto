@@ -12,8 +12,11 @@ fn main() {
     }
     let Bindings = bindgen::Builder::default()
         .header(Src.join("include/whisper.h").to_string_lossy())
+        // whisper.h inclut déjà ggml-backend.h (via ggml-cpu.h) : ne pas l'ajouter une 2e fois
         .clang_arg(format!("-I{}", Src.join("ggml/include").display()))
         .allowlist_function("whisper_.*")
+        // énumération des périphériques de calcul (mini-bench CPU / GPU, D18)
+        .allowlist_function("ggml_backend_dev_(count|get|name|description|type)")
         .allowlist_type("whisper_.*")
         .layout_tests(false)
         .generate()
@@ -23,6 +26,9 @@ fn main() {
 
     println!("cargo:rustc-link-search=native={}", Build.join("src/Release").display());
     println!("cargo:rustc-link-lib=dylib=whisper");
+    println!("cargo:rustc-link-search=native={}", Build.join("ggml/src/Release").display());
+    println!("cargo:rustc-link-lib=dylib=ggml");
+    println!("cargo:rustc-link-lib=dylib=ggml-base");
 
     // OUT_DIR = target/<profil>/build/<crate>/out → target/<profil> (+ deps pour les tests)
     let Target = Out.ancestors().nth(3).unwrap().to_path_buf();

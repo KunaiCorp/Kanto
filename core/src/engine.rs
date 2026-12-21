@@ -41,21 +41,28 @@ unsafe extern "C" fn EncoderBeginCb(_C: *mut whisper_context, _S: *mut whisper_s
 static NEVER: AtomicBool = AtomicBool::new(false);
 
 impl Engine {
-    pub fn Load(Path: &str, Name: &str, Gpu: bool) -> Result<Self, String> {
+    /// `Gpu` : indice du GPU (ordre de whisper.cpp : GPU dédiés et intégrés), None = processeur
+    pub fn Load(Path: &str, Name: &str, Gpu: Option<i32>) -> Result<Self, String> {
         let mut P = unsafe { whisper_context_default_params() };
-        P.use_gpu = Gpu;
+        P.use_gpu = Gpu.is_some();
+        P.gpu_device = Gpu.unwrap_or(0);
         let C = CString::new(Path).unwrap();
         let T0 = Instant::now();
-        let Ctx = unsafe { whisper_init_from_file_with_params(C.as_ptr(), P) };
+        let Ctx = { let _G = GGML_LOCK.lock().unwrap(); unsafe { whisper_init_from_file_with_params(C.as_ptr(), P) } };
         if Ctx.is_null() {
             return Err(format!("chargement impossible : {Path}"));
         }
-        eprintln!("modèle {Name} chargé en {} ms ({})", T0.elapsed().as_millis(), if Gpu { "GPU" } else { "CPU" });
+        eprintln!("modèle {Name} chargé en {} ms ({})", T0.elapsed().as_millis(), Gpu.map(|g| format!("GPU {g}")).unwrap_or("CPU".into()));
         Ok(Self { Ctx, Name: Name.into() })
     }
 
     /// Transcrit un segment 16 kHz mono. `Abort` interrompt le calcul (texte partiel dépassé).
     pub fn Transcribe(&self, Samples: &[f32], Threads: i32, Abort: Option<&AtomicBool>, Fallback: bool) -> Option<Transcript> {
+        self.TranscribeCtx(Samples, Threads, Abort, Fallback, false)
+    }
+
+    /// `FullCtx` : contexte audio complet (1500 trames), pour la 2e tentative quand la sortie n'est que ponctuation
+    pub fn TranscribeCtx(&self, Samples: &[f32], Threads: i32, Abort: Option<&AtomicBool>, Fallback: bool, FullCtx: bool) -> Option<Transcript> {
         // whisper.cpp ignore les entrées < 1 s : complément de silence
         let mut Buf = Samples.to_vec();
         if Buf.len() < 17_600 {
@@ -74,7 +81,7 @@ impl Engine {
         P.suppress_blank = true;
         // contexte audio réduit à la durée du segment (D17) : 50 trames par seconde + marge
         // plancher de 384 trames (7,7 s) : en dessous, les segments courts (~1,5 s) partent en boucle de répétition
-        P.audio_ctx = ((Buf.len() as f64 / 16_000.0 * 50.0) as i32 + 64).clamp(384, 1500);
+        P.audio_ctx = if FullCtx { 1500 } else { ((Buf.len() as f64 / 16_000.0 * 50.0) as i32 + 64).clamp(384, 1500) };
         // plafond de jetons (~10 par seconde d'audio) : sans lui, une boucle de répétition sur un segment court
         // a coûté 8,6 s d'inférence (replis en température successifs, spike phase 2)
         P.max_tokens = (Samples.len() as f64 / 16_000.0 * 10.0) as i32 + 10;
@@ -148,4 +155,41 @@ impl Drop for Vad {
     fn drop(&mut self) {
         unsafe { whisper_vad_free(self.Ctx) };
     }
+}
+
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct GpuInfo {
+    /// valeur de gpu_device pour whisper.cpp
+    pub Index: i32,
+    pub Name: String,
+    pub Description: String,
+    pub Integrated: bool,
+}
+
+/// Sérialise les appels ggml sensibles (énumération des périphériques, initialisation d'un contexte) :
+/// un chargement de modèle concurrent d'une énumération Vulkan a bloqué l'app (mini-bench, spike D18)
+pub static GGML_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+static GPUS: std::sync::OnceLock<Vec<GpuInfo>> = std::sync::OnceLock::new();
+
+/// GPU vus par ggml, dans l'ordre utilisé par whisper.cpp pour gpu_device (énumérés une fois par processus)
+pub fn ListGpus() -> Vec<GpuInfo> {
+    GPUS.get_or_init(|| { let _G = GGML_LOCK.lock().unwrap(); EnumGpus() }).clone()
+}
+
+fn EnumGpus() -> Vec<GpuInfo> {
+    let mut Out = Vec::new();
+    unsafe {
+        for I in 0..ggml_backend_dev_count() {
+            let D = ggml_backend_dev_get(I);
+            let T = ggml_backend_dev_type(D) as i32;
+            // 1 = GPU dédié, 2 = GPU intégré (enum ggml_backend_dev_type)
+            if T == 1 || T == 2 {
+                let Name = CStr::from_ptr(ggml_backend_dev_name(D)).to_string_lossy().into_owned();
+                let Description = CStr::from_ptr(ggml_backend_dev_description(D)).to_string_lossy().into_owned();
+                Out.push(GpuInfo { Index: Out.len() as i32, Name, Description, Integrated: T == 2 });
+            }
+        }
+    }
+    Out
 }

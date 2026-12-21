@@ -23,11 +23,13 @@ pub struct Settings {
     pub NewLineShift: bool,
     /// None = dossier par défaut
     pub ModelsDir: Option<String>,
+    /// "auto" (mini-bench, D18), "cpu" ou "gpu:<n>"
+    pub Acceleration: String,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { Model: "small".into(), PartialText: true, MicName: None, HangoverMs: 700, Shortcut: Shortcut::DoubleCtrl, NewLineShift: false, ModelsDir: None }
+        Self { Model: "small".into(), PartialText: true, MicName: None, HangoverMs: 700, Shortcut: Shortcut::DoubleCtrl, NewLineShift: false, ModelsDir: None, Acceleration: "auto".into() }
     }
 }
 
@@ -68,11 +70,31 @@ impl Settings {
     pub fn Validate(&mut self) {
         if crate::models::Find(&self.Model).map(|m| !m.Selectable).unwrap_or(true) { self.Model = "small".into(); }
         self.HangoverMs = self.HangoverMs.clamp(300, 2000);
+        if self.Acceleration != "auto" && self.Acceleration != "cpu" && crate::bench::ParseBackend(&self.Acceleration).is_none() {
+            self.Acceleration = "auto".into();
+        }
     }
 
     /// Paramètres qui imposent de recharger le moteur quand ils changent
-    pub fn EngineKey(&self) -> (String, bool, Option<String>, u32, bool, PathBuf) {
-        (self.Model.clone(), self.PartialText, self.MicName.clone(), self.HangoverMs, self.NewLineShift, self.ModelsDir())
+    pub fn EngineKey(&self) -> (String, bool, Option<String>, u32, bool, PathBuf, String) {
+        (self.Model.clone(), self.PartialText, self.MicName.clone(), self.HangoverMs, self.NewLineShift, self.ModelsDir(), self.Acceleration.clone())
+    }
+
+    /// Périphérique effectif : choix manuel, ou résultat du mini-bench s'il est à jour (sinon processeur)
+    pub fn ResolveGpu(&self) -> Option<i32> {
+        match self.Acceleration.as_str() {
+            "cpu" => None,
+            "auto" => {
+                let Gpus = crate::engine::ListGpus();
+                crate::bench::Load().filter(|b| crate::bench::IsCurrent(b, &self.Model, &Gpus)).and_then(|b| crate::bench::ParseBackend(&b.Chosen))
+            }
+            G => crate::bench::ParseBackend(G),
+        }
+    }
+
+    /// Le mini-bench doit-il (re)tourner ? (mode auto, résultat absent ou périmé)
+    pub fn NeedsBench(&self) -> bool {
+        self.Acceleration == "auto" && !crate::bench::Load().map(|b| crate::bench::IsCurrent(&b, &self.Model, &crate::engine::ListGpus())).unwrap_or(false)
     }
 
     pub fn ToConfig(&self) -> Config {
@@ -83,6 +105,7 @@ impl Settings {
             HangoverMs: self.HangoverMs as usize,
             MicName: self.MicName.clone(),
             NewLineShift: self.NewLineShift,
+            Gpu: self.ResolveGpu(),
             ..Config::default()
         }
     }

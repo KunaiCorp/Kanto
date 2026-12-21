@@ -35,6 +35,11 @@ fn IsPunct(C: char) -> bool {
     ".,;:!?…«»\"“”()[]-–".contains(C)
 }
 
+/// Vide ou sans aucune lettre ni chiffre (« ... », « . . . », « … »)
+pub fn IsPunctOnly(T: &str) -> bool {
+    !T.chars().any(|c| c.is_alphanumeric())
+}
+
 pub fn Norm(T: &str) -> String {
     let L = T.to_lowercase().replace('’', "'");
     let S: String = L.chars().map(|c| if IsPunct(c) && c != '-' { ' ' } else { c }).collect();

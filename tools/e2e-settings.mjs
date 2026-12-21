@@ -8,11 +8,11 @@ const Scratch = process.env.SCRATCH;
 const Out = `${Scratch}/ws-settings`;
 fs.mkdirSync(Out, { recursive: true });
 const Sleep = ms => new Promise(r => setTimeout(r, ms));
-const Env = { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9223',
-  APPDATA: `${Scratch}/appdata`, WHISPER_SOFT_MODELS: `${Scratch}/models-vide` };
+const Env = { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9223', WEBVIEW2_USER_DATA_FOLDER: `${Scratch}/webview2-test-${Date.now()}`,
+  APPDATA: `${Scratch}/appdata`, WHISPER_SOFT_MODELS: `${Scratch}/models-vide`, WHISPER_SOFT_MULTI_INSTANCE: '1', WHISPER_SOFT_NO_BENCH: '1' };
 fs.rmSync(`${Scratch}/appdata`, { recursive: true, force: true });
 fs.rmSync(`${Scratch}/models-vide`, { recursive: true, force: true });
-const App = spawn(`${Root}/target/release/whisper-soft.exe`, [], { env: Env, stdio: ['ignore', 'pipe', 'pipe'] });
+const App = spawn(process.env.WS_EXE ?? `${Root}/target/release/whisper-soft.exe`, [], { env: Env, stdio: ['ignore', 'pipe', 'pipe'] });
 let Log = ''; App.stdout.on('data', d => Log += d); App.stderr.on('data', d => Log += d);
 
 let Pages = [];

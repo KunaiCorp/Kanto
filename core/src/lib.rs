@@ -6,6 +6,8 @@ mod ffi {
     include!(concat!(env!("OUT_DIR"), "/bindings.rs"));
 }
 pub mod audio;
+pub mod bench;
+pub mod journal;
 pub mod dictation;
 pub mod engine;
 pub mod hotkey;
@@ -16,4 +18,5 @@ pub mod settings;
 pub mod text;
 
 pub use dictation::{Config, Dictation, Event, Sink, State};
+pub use engine::GpuInfo;
 pub use settings::{Settings, Shortcut};
