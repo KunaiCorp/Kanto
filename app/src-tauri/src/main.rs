@@ -50,19 +50,30 @@ pub fn StartBench(App: &AppHandle) {
         use std::os::windows::process::CommandExt;
         let Before = S.ResolveGpu();
         let Emit = |Phase: &'static str, Label: Option<String>| { let _ = A.emit_to("settings", "bench", BenchEvent { Phase, Label }); };
-        let Child = std::process::Command::new(std::env::current_exe().unwrap())
-            .arg("--bench").arg(S.ModelsDir()).arg(&S.Model)
-            .stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null())
-            .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
-            .spawn();
+        // la mesure charge tout le processeur : jamais pendant une dictée (vu en test réel : 5 à 8 s par phrase).
+        // Attente de 10 s sans dictée ; si une dictée démarre pendant la mesure, elle est tuée et relancée plus tard.
+        let Dictating = || !matches!(CurrentState(), State::Idle | State::Error | State::Loading);
         let mut Result: Option<ws_core::bench::BenchResult> = None;
-        if let Ok(mut C) = Child {
+        for _Attempt in 0..20 {
+            let mut Quiet = 0;
+            while Quiet < 10 { std::thread::sleep(std::time::Duration::from_secs(1)); Quiet = if Dictating() { 0 } else { Quiet + 1 }; }
+            let Child = std::process::Command::new(std::env::current_exe().unwrap())
+                .arg("--bench").arg(S.ModelsDir()).arg(&S.Model)
+                .stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null())
+                .creation_flags(0x0800_0000 | 0x0000_4000) // CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS
+                .spawn();
+            let Ok(mut C) = Child else { break };
             let Pid = C.id();
             let Done = std::sync::Arc::new(AtomicBool::new(false));
-            let D2 = Done.clone();
-            // garde-fou : un bench bloqué est tué au bout de 3 minutes
+            let Interrupted = std::sync::Arc::new(AtomicBool::new(false));
+            let (D2, I2) = (Done.clone(), Interrupted.clone());
+            // surveillance : dictée démarrée → arrêt de la mesure ; mesure bloquée → arrêt au bout de 3 min
             std::thread::spawn(move || {
-                for _ in 0..180 { std::thread::sleep(std::time::Duration::from_secs(1)); if D2.load(SeqCst) { return; } }
+                for _ in 0..1800 {
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                    if D2.load(SeqCst) { return; }
+                    if Dictating() { I2.store(true, SeqCst); break; }
+                }
                 let _ = std::process::Command::new("taskkill").args(["/PID", &Pid.to_string(), "/T", "/F"]).creation_flags(0x0800_0000).status();
             });
             for Line in std::io::BufReader::new(C.stdout.take().unwrap()).lines().map_while(Result::ok) {
@@ -71,6 +82,12 @@ pub fn StartBench(App: &AppHandle) {
             }
             let _ = C.wait();
             Done.store(true, SeqCst);
+            if Interrupted.load(SeqCst) && Result.is_none() {
+                eprintln!("mini-bench : interrompu par une dictée, reprise plus tard");
+                Emit("running", Some("en pause pendant la dictée".into()));
+                continue;
+            }
+            break;
         }
         match &Result {
             Some(R) => {
@@ -202,7 +219,7 @@ fn main() {
             if S.NeedsBench() && std::env::var("WHISPER_SOFT_NO_BENCH").is_err() {
                 // laisse le moteur se charger d'abord ; la dictée reste utilisable pendant la mesure
                 let H3 = Handle.clone();
-                std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_secs(5)); StartBench(&H3) });
+                StartBench(&H3);
             }
             let FirstRun = !models::Missing(&S.ModelsDir(), &S.Model, S.PartialText).is_empty();
             if FirstRun || std::env::var("WHISPER_SOFT_SETTINGS").is_ok() { OpenSettings(&Handle); }

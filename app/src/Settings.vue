@@ -63,6 +63,9 @@ function BackendLabel(B: string) {
   const G = Accel.value?.gpus.find(G => 'gpu:' + G.index === B)
   return G ? G.description + (G.integrated ? ' (intégré)' : '') : B
 }
+const BestMs = computed(() => Math.min(...(Accel.value?.bench?.entries ?? []).map(E => E.ms ?? Infinity)))
+// au-delà de 40 % de la durée parlée, l'attente après chaque phrase devient pénible (small : ~18 %)
+const TooSlow = computed(() => !!Accel.value?.bench && BestMs.value > 0.4 * Accel.value.bench.audioMs)
 async function RefreshAccel() { Accel.value = await invoke<AccelView>('get_acceleration') }
 async function RunBench() { BenchLabel.value = '…'; await invoke('run_bench'); await RefreshAccel() }
 async function ResetHud() { await invoke('reset_hud_positions'); HudReset.value = true; window.setTimeout(() => { HudReset.value = false }, 2500) }
@@ -247,6 +250,9 @@ onUnmounted(() => Listeners.forEach(U => U()))
             <span class="tag">{{ E.backend === Accel.bench.chosen ? 'retenu' : '' }}</span>
           </li>
         </ul>
+        <p v-if="Accel.bench && Accel.current && !Accel.running && TooSlow" class="msg err">
+          Ce modèle est lent sur ce PC : environ {{ Sec(BestMs) }} par phrase de {{ Sec(Accel.bench.audioMs) }}. Small est recommandé.
+        </p>
         <div><button type="button" class="secondary" :disabled="Accel.running" @click="RunBench">{{ Accel.running ? 'Mesure en cours…' : 'Mesurer à nouveau' }}</button></div>
       </div>
     </section>
