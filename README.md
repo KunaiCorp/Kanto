@@ -23,9 +23,12 @@ Kanto (« chanter » en espéranto) transcrit votre voix avec [whisper.cpp](http
 
 Prérequis : Windows 10 ou 11 64 bits et le runtime WebView2 (inclus dans Windows 11).
 
-1. Télécharger `Kanto-<version>.zip` depuis la page *Releases*, puis le décompresser.
-2. Lancer `kanto.exe`.
-3. Au premier lancement, télécharger un modèle depuis les réglages.
+Depuis la page *Releases*, au choix :
+
+- **Installateur** : exécuter `Kanto-<version>-setup.msi` (droits administrateur requis).
+- **Portable** : décompresser `Kanto-<version>.zip` et lancer `kanto.exe`.
+
+Au premier lancement, télécharger un modèle depuis les réglages.
 
 | Modèle | Taille | Usage |
 |---|---|---|
@@ -68,7 +71,7 @@ Les spécifications et les décisions de conception (les repères « D… ») so
 
 ### Version portable (D24)
 
-`powershell -File tools/make-dist.ps1` → `dist/Kanto/` et `dist/Kanto-<version>.zip` (≈ 21 Mo, sans modèles). Copier le dossier suffit : runtimes Visual C++ inclus, Vulkan utilisé seulement si le pilote est présent.
+`powershell -File tools/make-dist.ps1` → `dist/Kanto/`, `dist/Kanto-<version>.zip` et `dist/Kanto-<version>-setup.msi` (≈ 21 Mo, sans modèles). Copier le dossier suffit : runtimes Visual C++ inclus, Vulkan utilisé seulement si le pilote est présent.
 - Modèles : téléchargés par l'app (Réglages…) dans `%LOCALAPPDATA%\Kanto\models`, ou dossier pointé par `KANTO_MODELS`. Réglages : `%APPDATA%\Kanto\config.json`.
 
 ### Lancer

@@ -1,4 +1,5 @@
 ﻿# Construit la version portable (D24) : dist\Kanto\ + dist\Kanto-<version>.zip
+# et l'installateur dist\Kanto-<version>-setup.msi
 # Dossier autonome : exe, DLL whisper.cpp (backends à la demande), runtimes Visual C++ et OpenMP embarqués.
 # Réglages et modèles restent dans %APPDATA% / %LOCALAPPDATA% (choix 1b) ; les modèles se téléchargent
 # depuis les réglages au premier lancement. Compatible Windows PowerShell 5.1 et PowerShell 7.
@@ -72,5 +73,37 @@ Copy-Item (Join-Path $Root 'LICENSE'), (Join-Path $Root 'THIRD-PARTY-NOTICES.md'
 $Zip = Join-Path $Root "dist\Kanto-$Version.zip"
 if (Test-Path $Zip) { Remove-Item $Zip -Force }
 Compress-Archive -Path $Dist -DestinationPath $Zip
+# Installateur MSI (WiX, téléchargé par Tauri au premier usage) : mêmes fichiers que la version portable.
+# Les DLL sont ajoutées par une configuration générée, pour ne pas gêner `tauri dev`.
+$Resources = @{}
+Get-ChildItem $Dist -File | Where-Object { $_.Name -notin 'kanto.exe', 'LISEZMOI.txt' } |
+    ForEach-Object { $Resources[$_.FullName.Replace('\', '/')] = $_.Name }
+$MsiConf = @{ bundle = @{
+    publisher   = 'Jeremy CHOMAZ'
+    licenseFile = (Join-Path $Root 'LICENSE').Replace('\', '/')
+    resources   = $Resources
+    targets     = @('msi')
+    windows     = @{ wix = @{ language = 'fr-FR' } }
+} }
+$MsiConfPath = Join-Path $TargetDir 'msi.conf.json'
+[IO.File]::WriteAllText($MsiConfPath, ($MsiConf | ConvertTo-Json -Depth 6))
+# Tauri embarque aussi les DLL voisines de l'exe : retirer celle qu'on ne distribue pas
+Remove-Item (Join-Path $Release 'parakeet.dll') -ErrorAction SilentlyContinue
+$BundleDir = Join-Path $TargetDir 'release\bundle\msi'
+if (Test-Path $BundleDir) { Remove-Item $BundleDir -Recurse -Force }
+Push-Location (Join-Path $Root 'app')
+try {
+    $env:CARGO_TARGET_DIR = $TargetDir
+    & npx tauri bundle --bundles msi --config $MsiConfPath
+    if ($LASTEXITCODE -ne 0) { throw "échec de la création du MSI ($LASTEXITCODE)" }
+}
+finally {
+    Remove-Item Env:\CARGO_TARGET_DIR -ErrorAction SilentlyContinue
+    Pop-Location
+}
+$Msi = Join-Path $Root "dist\Kanto-$Version-setup.msi"
+Copy-Item (Get-ChildItem $BundleDir -Filter '*.msi' | Select-Object -First 1).FullName $Msi -Force
+
 Get-ChildItem $Dist | Select-Object Name, @{ n = 'Ko'; e = { [math]::Round($_.Length / 1KB) } } | Format-Table -AutoSize
 "Archive : $Zip ({0:N1} Mo)" -f ((Get-Item $Zip).Length / 1MB)
+"Installateur : $Msi ({0:N1} Mo)" -f ((Get-Item $Msi).Length / 1MB)
