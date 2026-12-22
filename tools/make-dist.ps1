@@ -66,6 +66,9 @@ Carte graphique : utilisée si son pilote Vulkan est présent, sinon tout tourne
 Données : réglages dans %APPDATA%\Kanto, modèles dans %LOCALAPPDATA%\Kanto\models.
 "@ | Set-Content -Path (Join-Path $Dist 'LISEZMOI.txt') -Encoding UTF8
 
+# licence et mentions des composants tiers, à distribuer avec les binaires
+Copy-Item (Join-Path $Root 'LICENSE'), (Join-Path $Root 'THIRD-PARTY-NOTICES.md') $Dist
+
 $Zip = Join-Path $Root "dist\Kanto-$Version.zip"
 if (Test-Path $Zip) { Remove-Item $Zip -Force }
 Compress-Archive -Path $Dist -DestinationPath $Zip

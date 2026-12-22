@@ -1,8 +1,56 @@
-# Kanto
+<p align="center">
+  <img src="app/assets/kanto-logo.svg" width="112" alt="Logo Kanto">
+</p>
 
-Dictée vocale **100 % locale** (whisper.cpp) dans n'importe quelle fenêtre Windows, avec un HUD discret. Spécifications et décisions : [`WHITEPAPER.md`](WHITEPAPER.md).
+<h1 align="center">Kanto</h1>
 
-## Structure
+<p align="center">
+  Dictée vocale 100 % locale pour Windows : double Ctrl, parlez, le texte s'écrit dans la fenêtre active.
+</p>
+
+Kanto (« chanter » en espéranto) transcrit votre voix avec [whisper.cpp](https://github.com/ggml-org/whisper.cpp), directement sur votre machine. Aucun audio ni texte n'est envoyé sur le réseau : la connexion ne sert qu'à télécharger les modèles.
+
+## Fonctionnalités
+
+- **Partout** : navigateur, éditeur de code, messagerie, terminal, suite bureautique.
+- **HUD discret** qui ne vole jamais le focus, déplaçable, avec texte affiché en cours de dictée.
+- **Processeur ou carte graphique** : Vulkan utilisé si le pilote est présent, choix guidé par un mini-bench.
+- **Commandes vocales** pour mettre en forme sans toucher au clavier.
+- **Réseau d'entreprise** : proxy système (PAC, Kerberos/NTLM) ou manuel, identifiants chiffrés (DPAPI).
+- **Portable** : un dossier à copier, sans installation.
+
+## Installation
+
+Prérequis : Windows 10 ou 11 64 bits et le runtime WebView2 (inclus dans Windows 11).
+
+1. Télécharger `Kanto-<version>.zip` depuis la page *Releases*, puis le décompresser.
+2. Lancer `kanto.exe`.
+3. Au premier lancement, télécharger un modèle depuis les réglages.
+
+| Modèle | Taille | Usage |
+|---|---|---|
+| Base | 148 Mo | Rapide, plus d'erreurs |
+| Small | 488 Mo | Recommandé sans carte graphique dédiée |
+| Large v3 Turbo | 874 Mo | Le plus précis, lent sans carte graphique dédiée |
+
+## Utilisation
+
+**Double Ctrl** (ou Ctrl+Alt+Espace, selon les réglages), ou un clic sur l'icône de la zone de notification, active et coupe l'écoute. Le texte est inséré à chaque pause.
+
+| Dites | Effet |
+|---|---|
+| « à la ligne » | Retour à la ligne |
+| « nouveau paragraphe » | Nouveau paragraphe |
+| « annule la phrase » | Efface la dernière phrase |
+| « fin de dictée » | Coupe l'écoute |
+
+Astuce : Windows peut ranger l'icône dans le menu `^` ; la glisser dans la barre des tâches pour la garder visible.
+
+## Développement
+
+Les spécifications et les décisions de conception (les repères « D… ») sont dans [`WHITEPAPER.md`](WHITEPAPER.md).
+
+### Structure
 
 | Dossier | Contenu |
 |---|---|
@@ -10,20 +58,20 @@ Dictée vocale **100 % locale** (whisper.cpp) dans n'importe quelle fenêtre Win
 | `app/` | App Tauri 2 : `src/` = HUD Vue 3 + TypeScript, `src-tauri/` = zone de notification, fenêtre HUD non activante, branchement sur `kanto_core` |
 | `spike/` | Mesures et prototypes jetables (bench, insertion, pipeline) : voir `spike/README.md` |
 | `mockups/` | Maquettes HTML (HUD) |
-| `tools/` | `make-icon.py` (icône), `e2e-app.py` (test de bout en bout de l'app) |
+| `tools/` | Icônes, version portable, tests de bout en bout |
 | `.tools/` | Non versionné : whisper.cpp v1.9.6 compilé (CPU + Vulkan), CMake, libclang, en-têtes Vulkan (voir `spike/README.md`) |
 
-## Prérequis (poste de dev)
+### Prérequis (poste de dev)
 
 - Rust stable MSVC, Visual Studio 2022 Build Tools, Node.js.
 - `.tools/build-dl` (build whisper.cpp utilisé par l'app, `tools/build-whisper-dist.cmd`) et `.tools/libclang` ; `.tools/build-vk` (build natif du spike, recette dans `spike/README.md` § « Build Vulkan sans SDK »).
 
-## Version portable (D24)
+### Version portable (D24)
 
 `powershell -File tools/make-dist.ps1` → `dist/Kanto/` et `dist/Kanto-<version>.zip` (≈ 21 Mo, sans modèles). Copier le dossier suffit : runtimes Visual C++ inclus, Vulkan utilisé seulement si le pilote est présent.
 - Modèles : téléchargés par l'app (Réglages…) dans `%LOCALAPPDATA%\Kanto\models`, ou dossier pointé par `KANTO_MODELS`. Réglages : `%APPDATA%\Kanto\config.json`.
 
-## Lancer
+### Lancer
 
 ```bash
 cd app
@@ -32,9 +80,7 @@ npx tauri dev                 # développement (HUD rechargé à chaud)
 npx tauri build --no-bundle   # exécutable : target/release/kanto.exe (+ DLL whisper/ggml à côté)
 ```
 
-Utilisation : **double Ctrl** (ou Ctrl+Alt+Espace selon les réglages) (ou clic gauche sur l'icône de la zone de notification) active / coupe l'écoute. Le texte est inséré dans la fenêtre active à chaque pause. Commandes : « à la ligne », « nouveau paragraphe », « annule la phrase », « fin de dictée ». L'icône peut être rangée dans le menu ^ de la zone de notification par Windows : la glisser dans la barre pour la garder visible.
-
-## Tests
+### Tests
 
 ```bash
 cargo test -p kanto-core --release            # commandes, filtre, répétitions, double Ctrl
@@ -48,10 +94,16 @@ Les tests de bout en bout isolent `APPDATA` et le dossier des modèles : ils ne 
 
 Variables de développement : `KANTO_MODELS`, `KANTO_FILE` (WAV au lieu du micro), `KANTO_INSERT_CLASS` (n'insère que dans cette classe de fenêtre), `KANTO_AUTOSTART=1`, `KANTO_EXIT_IDLE=1`, `KANTO_SETTINGS=1` (ouvre les réglages).
 
-## Proxy (D27)
+### Proxy (D27)
 
 Réglages › Réseau. Test local : `PROXY_AUTH=user:pass node tools/test-proxy.mjs 38080` (proxy CONNECT avec authentification Basic, journal des connexions), puis `KANTO_PROXY_MODE=manual KANTO_PROXY_URL=127.0.0.1:38080 KANTO_PROXY_USER=user KANTO_PROXY_PASSWORD=pass cargo run -p kanto-core --release --example download -- <dossier> --test`.
 
-## Logo (D28)
+### Logo (D28)
 
 `python tools/make-icons.py` (Pillow + Edge) régénère les SVG, `icon.ico`, `icon.png` et le masque de la zone de notification.
+
+## Licence
+
+[PolyForm Noncommercial 1.0.0](LICENSE) : utilisation, modification et partage autorisés à des fins **non commerciales**. Tout usage commercial demande l'accord de l'auteur.
+
+Les composants tiers gardent leur propre licence : voir [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
