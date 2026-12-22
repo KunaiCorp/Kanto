@@ -3,7 +3,7 @@
 # Dossier autonome : exe, DLL whisper.cpp (backends à la demande), runtimes Visual C++ et OpenMP embarqués.
 # Réglages et modèles restent dans %APPDATA% / %LOCALAPPDATA% (choix 1b) ; les modèles se téléchargent
 # depuis les réglages au premier lancement. Compatible Windows PowerShell 5.1 et PowerShell 7.
-# Prérequis : tools\build-whisper-dist.cmd exécuté une fois (.tools\build-dl).
+# Prérequis : tools\setup.ps1 exécuté une fois (.tools\build-dl).
 [CmdletBinding()]
 param(
     [switch]$SkipBuild
@@ -15,7 +15,7 @@ $TargetDir = Join-Path $Root 'target-dist'
 $Dist = Join-Path $Root 'dist\Kanto'
 
 if (-not (Test-Path (Join-Path $WhisperBuild 'bin\Release\whisper.dll'))) {
-    throw "whisper.cpp de distribution absent : lancer d'abord tools\build-whisper-dist.cmd"
+    throw "whisper.cpp de distribution absent : lancer d'abord tools\setup.ps1"
 }
 
 # Version lue dans tauri.conf.json

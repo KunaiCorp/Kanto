@@ -7,8 +7,10 @@ fn main() {
     let Src = Tools.join("whisper.cpp");
     let Build = env::var("KANTO_WHISPER_BUILD").map(PathBuf::from).unwrap_or_else(|_| Tools.join("build-dl"));
 
-    if env::var("LIBCLANG_PATH").is_err() {
-        unsafe { env::set_var("LIBCLANG_PATH", Tools.join("libclang/clang/native")) };
+    // sans .tools/libclang, bindgen cherche un LLVM installé
+    let LibClang = Tools.join("libclang/clang/native");
+    if env::var("LIBCLANG_PATH").is_err() && LibClang.exists() {
+        unsafe { env::set_var("LIBCLANG_PATH", LibClang) };
     }
     let Bindings = bindgen::Builder::default()
         .header(Src.join("include/whisper.h").to_string_lossy())

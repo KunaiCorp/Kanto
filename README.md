@@ -67,7 +67,10 @@ Les spécifications et les décisions de conception (les repères « D… ») so
 ### Prérequis (poste de dev)
 
 - Rust stable MSVC, Visual Studio 2022 Build Tools, Node.js.
-- `.tools/build-dl` (build whisper.cpp utilisé par l'app, `tools/build-whisper-dist.cmd`) et `.tools/libclang` ; `.tools/build-vk` (build natif du spike, recette dans `spike/README.md` § « Build Vulkan sans SDK »).
+- [SDK Vulkan](https://vulkan.lunarg.com/sdk/home) et Python (pour libclang, si LLVM n'est pas installé).
+- Une fois après le clone : `powershell -File tools/setup.ps1` récupère whisper.cpp et le compile dans `.tools/` (`-NoVulkan` pour s'en passer, `-Force` pour recompiler).
+
+GitHub Actions (`.github/workflows/build.yml`) suit la même recette à chaque *push* et *pull request* ; un tag `v<version>` crée un brouillon de release avec le MSI, le zip et leurs SHA-256.
 
 ### Version portable (D24)
 

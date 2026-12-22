@@ -1,0 +1,91 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  VULKAN_VERSION: '1.4.370.0'
+  CARGO_TARGET_DIR: ${{ github.workspace }}\target-dist
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Cache whisper.cpp
+        uses: actions/cache@v6
+        with:
+          path: |
+            .tools/whisper.cpp
+            .tools/build-dl
+          key: whisper-${{ runner.os }}-${{ env.VULKAN_VERSION }}-${{ hashFiles('tools/setup.ps1') }}
+
+      - name: SDK Vulkan
+        shell: pwsh
+        run: |
+          $Installer = "$env:RUNNER_TEMP\vulkan-sdk.exe"
+          $SdkDir = "C:\VulkanSDK\$env:VULKAN_VERSION"
+          Invoke-WebRequest "https://sdk.lunarg.com/sdk/download/$env:VULKAN_VERSION/windows/vulkan_sdk.exe" -OutFile $Installer
+          $Process = Start-Process $Installer -Wait -PassThru -ArgumentList '--root', $SdkDir, '--accept-licenses', '--default-answer', '--confirm-command', 'install'
+          if ($Process.ExitCode -ne 0) { throw "installation du SDK Vulkan : $($Process.ExitCode)" }
+          "VULKAN_SDK=$SdkDir" >> $env:GITHUB_ENV
+          "$SdkDir\Bin" >> $env:GITHUB_PATH
+
+      - name: whisper.cpp et libclang
+        shell: pwsh
+        run: ./tools/setup.ps1
+
+      - name: Dépendances npm
+        working-directory: app
+        run: npm ci
+
+      - name: Tests
+        run: cargo test -p kanto-core --release
+
+      - name: Version portable et MSI
+        shell: pwsh
+        run: |
+          # make-dist fixe puis retire lui-même CARGO_TARGET_DIR
+          ./tools/make-dist.ps1
+          Get-ChildItem dist -File | Get-FileHash -Algorithm SHA256 |
+            ForEach-Object { '{0}  {1}' -f $_.Hash.ToLower(), (Split-Path $_.Path -Leaf) } |
+            Set-Content dist/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kanto
+          path: |
+            dist/*.zip
+            dist/*.msi
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: kanto
+          path: dist
+      - name: Brouillon de release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --draft --generate-notes --title "Kanto ${GITHUB_REF_NAME#v}"
