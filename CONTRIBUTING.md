@@ -54,4 +54,14 @@ Les tests ne doivent toucher ni la configuration, ni le presse-papier, ni les fe
 
 ## Licence des contributions
 
-En envoyant une contribution, vous acceptez qu'elle soit distribuée sous la licence du projet, [PolyForm Noncommercial 1.0.0](LICENSE), et vous confirmez avoir le droit de la proposer.
+Vous gardez les droits d'auteur sur votre contribution. En l'envoyant :
+
+1. vous acceptez qu'elle soit distribuée sous la licence du projet, [PolyForm Noncommercial 1.0.0](LICENSE) ;
+2. vous accordez en plus à Jeremy CHOMAZ, auteur du projet, le droit non exclusif, gratuit, irrévocable, transférable, valable dans le monde entier et pour toute la durée légale de protection des droits d'auteur, de reproduire, modifier, distribuer et exploiter cette contribution, et d'en accorder des sous-licences, sur tout support et sous toute autre licence, y compris commerciale ;
+3. vous confirmez en être l'auteur ou avoir le droit de la proposer à ces conditions, avec l'accord de votre employeur si nécessaire.
+
+Le point 2 permet de proposer Kanto sous une licence commerciale sans devoir recontacter chaque contributeur. Les versions déjà publiées sous la licence du projet le restent.
+
+Pour marquer votre accord, ajoutez cette phrase dans la description de votre *pull request* :
+
+> J'ai lu et j'accepte la section « Licence des contributions » de CONTRIBUTING.md.
