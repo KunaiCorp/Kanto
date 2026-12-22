@@ -3,12 +3,12 @@
 # puis tools/e2e-bench.mjs pilote les réglages par CDP. L'app passe par `timeout` : lancée directement en arrière-plan
 # (ou par node), le processus de mesure ne progressait plus (non expliqué, voir le README). Usage : SCRATCH=<dossier> [WS_EXE=<exe>] bash tools/e2e-bench.sh
 set -u
-ROOT=C:/dev/Whisper_soft
-EXE=${WS_EXE:-$ROOT/target/release/whisper-soft.exe}
+ROOT=$(cd "$(dirname "$0")/.." && pwd -W)
+EXE=${WS_EXE:-$ROOT/target/release/kanto.exe}
 OUT=$SCRATCH/ws-settings
 mkdir -p "$OUT"
 rm -rf "$SCRATCH/appdata-bench"
-APPDATA="$SCRATCH/appdata-bench" WHISPER_SOFT_MODELS=$ROOT/spike/models WHISPER_SOFT_SETTINGS=1 WHISPER_SOFT_MULTI_INSTANCE=1 \
+APPDATA="$SCRATCH/appdata-bench" KANTO_MODELS=$ROOT/spike/models KANTO_SETTINGS=1 KANTO_MULTI_INSTANCE=1 \
   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9223 WEBVIEW2_USER_DATA_FOLDER="$SCRATCH/webview2-test-$$" \
   timeout 170 "$EXE" > "$OUT/app.log" 2>&1 &
 APP=$!

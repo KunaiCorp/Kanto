@@ -3,20 +3,22 @@
 import fs from 'fs';
 import { spawn } from 'child_process';
 
-const Root = 'C:/dev/Whisper_soft';
+// racine du dépôt, quel que soit le nom du dossier
+const Root = decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/$/, '');
 const Scratch = process.env.SCRATCH;
 const Out = `${Scratch}/ws-settings`;
 fs.mkdirSync(Out, { recursive: true });
 const Sleep = ms => new Promise(r => setTimeout(r, ms));
 const Env = { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9223', WEBVIEW2_USER_DATA_FOLDER: `${Scratch}/webview2-test-${Date.now()}`,
-  APPDATA: `${Scratch}/appdata`, WHISPER_SOFT_MODELS: `${Scratch}/models-vide`, WHISPER_SOFT_MULTI_INSTANCE: '1', WHISPER_SOFT_NO_BENCH: '1' };
+  APPDATA: `${Scratch}/appdata`, KANTO_MODELS: `${Scratch}/models-vide`, KANTO_MULTI_INSTANCE: '1', KANTO_NO_BENCH: '1' };
 fs.rmSync(`${Scratch}/appdata`, { recursive: true, force: true });
 fs.rmSync(`${Scratch}/models-vide`, { recursive: true, force: true });
-const App = spawn(process.env.WS_EXE ?? `${Root}/target/release/whisper-soft.exe`, [], { env: Env, stdio: ['ignore', 'pipe', 'pipe'] });
+const App = spawn(process.env.WS_EXE ?? `${Root}/target/release/kanto.exe`, [], { env: Env, stdio: ['ignore', 'pipe', 'pipe'] });
 let Log = ''; App.stdout.on('data', d => Log += d); App.stderr.on('data', d => Log += d);
 
 let Pages = [];
-for (let i = 0; i < 60 && Pages.length < 2; i++) {
+// les pages existent d'abord en about:blank : attendre qu'elles aient chargé l'app
+for (let i = 0; i < 60 && (Pages.length < 2 || Pages.some(p => p.url === 'about:blank')); i++) {
   await Sleep(500);
   try { Pages = (await (await fetch('http://127.0.0.1:9223/json')).json()).filter(p => p.type === 'page'); } catch {}
 }
@@ -53,7 +55,7 @@ for (let i = 0; i < 60; i++) { await Sleep(500); if ((await S.Ev(`document.query
 await Sleep(300);
 console.log('4. après Enregistrer :', JSON.stringify(await Text()));
 await Shot('3-pret');
-console.log('config.json :', fs.readFileSync(`${Scratch}/appdata/Whisper_soft/config.json`, 'utf8').replace(/\s+/g, ' '));
+console.log('config.json :', fs.readFileSync(`${Scratch}/appdata/Kanto/config.json`, 'utf8').replace(/\s+/g, ' '));
 console.log('modèles :', fs.readdirSync(`${Scratch}/models-vide`).join(', '));
 console.log('erreurs JS :', JSON.stringify(S.Errs));
 S.Ws.close(); App.kill();

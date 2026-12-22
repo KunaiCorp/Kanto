@@ -1,5 +1,5 @@
 // Mini-bench CPU / GPU (D18) : une phrase de référence transcrite par chaque périphérique, le plus rapide gagne.
-// Égalité (écart <= 5 %) : le GPU l'emporte, il laisse le processeur libre. Résultat dans %APPDATA%\Whisper_soft\bench.json,
+// Égalité (écart <= 5 %) : le GPU l'emporte, il laisse le processeur libre. Résultat dans %APPDATA%\Kanto\bench.json,
 // refait si le modèle ou la liste des GPU change.
 use crate::engine::{self, Engine, GpuInfo};
 use serde::{Deserialize, Serialize};

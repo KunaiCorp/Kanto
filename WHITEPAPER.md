@@ -1,6 +1,6 @@
-# Whisper_soft : whitepaper de développement
+# Kanto : whitepaper de développement
 
-> Document vivant. Statut : **D1 à D23 validés ; squelette MVP fonctionnel (`core/` + `app/`)** (21/12/2026).
+> Document vivant. Statut : **D1 à D26 validés ; MVP fonctionnel, version portable (`core/` + `app/`)** (21/12/2026).
 
 ## 1. Vision et périmètre
 
@@ -31,14 +31,14 @@ Composants (D7–D11 validés) :
 | Raccourcis | Activer / couper l'écoute | `RegisterHotKey` (bascule) ; hook clavier bas niveau si push-to-talk ajouté | MVP |
 | HUD | État, niveau micro, texte partiel | Vue 3 + TS (D9), fenêtre Tauri transparente, toujours au-dessus, `WS_EX_NOACTIVATE` + `WS_EX_TOOLWINDOW` (ne vole pas le focus, absente de la barre des tâches) | MVP |
 | Zone de notification | Menu, réglages, quitter | Tray icon Tauri | MVP |
-| Gestion des modèles | Téléchargement, vérification, choix | Téléchargement HTTPS (Hugging Face `ggml-*`), SHA-256 vérifié, `%LOCALAPPDATA%\Whisper_soft\models` | MVP |
-| Réglages | Langue, modèle, raccourci, seuils VAD | Fenêtre de réglages Tauri, JSON dans `%APPDATA%\Whisper_soft` | MVP |
+| Gestion des modèles | Téléchargement, vérification, choix | Téléchargement HTTPS (Hugging Face `ggml-*`), SHA-256 vérifié, `%LOCALAPPDATA%\Kanto\models` | MVP |
+| Réglages | Langue, modèle, raccourci, seuils VAD | Fenêtre de réglages Tauri, JSON dans `%APPDATA%\Kanto` | MVP |
 
 État d'implémentation (squelette MVP, voir [`README.md`](README.md)) :
 
 | Composant | État |
 |---|---|
-| `core/` (`ws_core`) : audio, VAD en flux, whisper.cpp, partiels, commandes D21, insertion D20/D10, double Ctrl D15 | fait, 14 tests unitaires |
+| `core/` (`kanto_core`) : audio, VAD en flux, whisper.cpp, partiels, commandes D21, insertion D20/D10, double Ctrl D15 | fait, 14 tests unitaires |
 | HUD capsule (D12) : 7 états, niveau, texte partiel, non activant, traversé par la souris, écran de la fenêtre active | fait (position fixe ; déplacement et mémoire par écran D16 : à faire) |
 | Zone de notification (D13) : icône d'état dessinée à la volée, clic = activer / couper, menu | fait |
 | Réglages + téléchargement des modèles (§ 8) | fait ; testé dans l'app réelle pilotée par CDP (premier lancement → Base → téléchargement → Enregistrer → moteur prêt) |
@@ -162,8 +162,8 @@ Une commande au milieu d'une phrase reste du texte (évite les déclenchements i
 
 | Élément | Emplacement | Détail |
 |---|---|---|
-| Réglages | `%APPDATA%\Whisper_soft\config.json` | JSON (camelCase), écriture atomique (fichier temporaire + renommage), valeurs manquantes = défauts, validation au chargement (modèle inconnu → small, pause bornée 300–2000 ms) |
-| Modèles | `%LOCALAPPDATA%\Whisper_soft\models` (modifiable) | `ggml-<clé>.bin` ; téléchargés depuis Hugging Face dans `<fichier>.part`, taille et SHA-256 vérifiées contre le catalogue embarqué, puis renommés ; « installé » = taille exacte |
+| Réglages | `%APPDATA%\Kanto\config.json` | JSON (camelCase), écriture atomique (fichier temporaire + renommage), valeurs manquantes = défauts, validation au chargement (modèle inconnu → small, pause bornée 300–2000 ms) |
+| Modèles | `%LOCALAPPDATA%\Kanto\models` (modifiable) | `ggml-<clé>.bin` ; téléchargés depuis Hugging Face dans `<fichier>.part`, taille et SHA-256 vérifiées contre le catalogue embarqué, puis renommés ; « installé » = taille exacte |
 
 Réglages exposés (fenêtre « Réglages… » de la zone de notification) : modèle principal (Base, Small recommandé, Large v3 Turbo), texte en cours de dictée, micro (liste WASAPI ou défaut de Windows), raccourci (double Ctrl ou Ctrl+Alt+Espace via `RegisterHotKey`, refus si déjà pris), pause de fin de phrase, « à la ligne » en Maj+Entrée (D11), dossier des modèles (lecture seule dans l'UI pour l'instant).
 
@@ -217,8 +217,9 @@ Comportements :
 | D21 | Commandes révisées : à la ligne, nouveau paragraphe, annule la phrase, fin de dictée ; tolérance d'édition ≤ 15 % | **validé** |
 | D22 | Liaison directe à whisper.cpp 1.9.6 (bindgen) au lieu de whisper-rs (1.8.3, pas de VAD en flux) | **validé** |
 | D23 | Garde-fous d'inférence : audio_ctx ≥ 384, max_tokens 10/s + 10, réduction des répétitions | **validé** |
-| D24 | Version portable : dossier autonome (`tools/make-dist.ps1` → `dist/Whisper_soft` + zip), backends ggml chargés à la demande (`GGML_BACKEND_DL`, variantes CPU SSE4.2 → AVX-512, Vulkan facultatif), runtimes VC++/OpenMP embarqués ; réglages et modèles restent dans AppData | **validé** |
+| D24 | Version portable : dossier autonome (`tools/make-dist.ps1` → `dist/Kanto` + zip), backends ggml chargés à la demande (`GGML_BACKEND_DL`, variantes CPU SSE4.2 → AVX-512, Vulkan facultatif), runtimes VC++/OpenMP embarqués ; réglages et modèles restent dans AppData | **validé** |
 | D25 | Bloc-notes Windows 11 : collage d'office (la frappe VK_PACKET y arrive en points) ; liste `PASTE_CLASSES` | **validé** |
+| D26 | Nom du produit : **Kanto** (« chanter » en espéranto), ex-Whisper_soft. Renommés : exe `kanto.exe`, crates `kanto-core` / `kanto_core`, variables `KANTO_*`, identifiant `fr.chomaz.kanto`, dossiers `%APPDATA%\Kanto` et `%LOCALAPPDATA%\Kanto` (déplacés depuis `Whisper_soft` au premier lancement). Conservés : dossier du dépôt `C:\dev\Whisper_soft`, spike historique. Les scripts de test calculent la racine du dépôt depuis leur emplacement | **validé** |
 
 ## 13. Points ouverts
 - Tests manuels à faire par Jeremy : `spike/input-test` en mode `manual` dans VS Code, navigateur, Teams, Windows Terminal, Office et un terminal administrateur ; mode `hook` pour le double Ctrl physique.

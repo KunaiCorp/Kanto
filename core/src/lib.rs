@@ -1,5 +1,5 @@
 #![allow(non_snake_case, non_upper_case_globals, non_camel_case_types, improper_ctypes)]
-// Cœur de Whisper_soft, indépendant de l'interface (testable sans Tauri)
+// Cœur de Kanto, indépendant de l'interface (testable sans Tauri)
 
 mod ffi {
     #![allow(dead_code)]

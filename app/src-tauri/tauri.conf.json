@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Whisper_soft",
+  "productName": "Kanto",
   "version": "0.1.0",
-  "identifier": "fr.chomaz.whispersoft",
+  "identifier": "fr.chomaz.kanto",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "hud",
-        "title": "Whisper_soft",
+        "title": "Kanto",
         "url": "index.html",
         "width": 640,
         "height": 60,
@@ -28,7 +28,7 @@
       },
       {
         "label": "settings",
-        "title": "Whisper_soft : réglages",
+        "title": "Kanto : réglages",
         "url": "index.html",
         "width": 600,
         "height": 760,

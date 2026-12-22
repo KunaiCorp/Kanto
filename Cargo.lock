@@ -1891,6 +1891,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "kanto"
+version = "0.1.0"
+dependencies = [
+ "kanto-core",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-single-instance",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "kanto-core"
+version = "0.1.0"
+dependencies = [
+ "bindgen",
+ "cpal",
+ "hound",
+ "serde",
+ "serde_json",
+ "sha2",
+ "ureq",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "keyboard-types"
 version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4260,33 +4287,6 @@ dependencies = [
  "thiserror 2.0.21",
  "windows",
  "windows-core",
-]
-
-[[package]]
-name = "whisper-soft"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-single-instance",
- "whisper-soft-core",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "whisper-soft-core"
-version = "0.1.0"
-dependencies = [
- "bindgen",
- "cpal",
- "hound",
- "serde",
- "serde_json",
- "sha2",
- "ureq",
- "windows-sys 0.61.2",
 ]
 
 [[package]]

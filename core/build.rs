@@ -5,7 +5,7 @@ use std::{env, fs, path::PathBuf};
 fn main() {
     let Tools = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap()).join("../.tools");
     let Src = Tools.join("whisper.cpp");
-    let Build = env::var("WHISPER_SOFT_WHISPER_BUILD").map(PathBuf::from).unwrap_or_else(|_| Tools.join("build-dl"));
+    let Build = env::var("KANTO_WHISPER_BUILD").map(PathBuf::from).unwrap_or_else(|_| Tools.join("build-dl"));
 
     if env::var("LIBCLANG_PATH").is_err() {
         unsafe { env::set_var("LIBCLANG_PATH", Tools.join("libclang/clang/native")) };
@@ -44,5 +44,5 @@ fn main() {
         }
     }
     println!("cargo:rerun-if-changed=build.rs");
-    println!("cargo:rerun-if-env-changed=WHISPER_SOFT_WHISPER_BUILD");
+    println!("cargo:rerun-if-env-changed=KANTO_WHISPER_BUILD");
 }

@@ -2,7 +2,7 @@
 rem Build whisper.cpp pour la distribution (portable, D24) : backends chargés à la demande (GGML_BACKEND_DL),
 rem toutes les variantes CPU (SSE4.2 / AVX / AVX2 / AVX-512, choix au lancement), Vulkan en option.
 rem Sans pilote Vulkan, ggml-vulkan.dll ne se charge pas et l'app reste sur le processeur.
-set T=C:\dev\Whisper_soft\.tools
+set T=%~dp0..\.tools
 set CMAKE=%T%\cmake-4.5.2-windows-x86_64\bin\cmake.exe
 set PATH=%T%\vk\Library\bin;%PATH%
 "%CMAKE%" -S %T%\whisper.cpp -B %T%\build-dl -G "Visual Studio 17 2022" -A x64 ^

@@ -1,4 +1,4 @@
-# Whisper_soft
+# Kanto
 
 Dictée vocale **100 % locale** (whisper.cpp) dans n'importe quelle fenêtre Windows, avec un HUD discret. Spécifications et décisions : [`WHITEPAPER.md`](WHITEPAPER.md).
 
@@ -6,8 +6,8 @@ Dictée vocale **100 % locale** (whisper.cpp) dans n'importe quelle fenêtre Win
 
 | Dossier | Contenu |
 |---|---|
-| `core/` | Crate Rust `ws_core` : audio (WASAPI), VAD Silero en flux, whisper.cpp (FFI bindgen, D22), commandes vocales, insertion, double Ctrl. Indépendant de l'UI, testé avec `cargo test -p whisper-soft-core` |
-| `app/` | App Tauri 2 : `src/` = HUD Vue 3 + TypeScript, `src-tauri/` = zone de notification, fenêtre HUD non activante, branchement sur `ws_core` |
+| `core/` | Crate Rust `kanto_core` : audio (WASAPI), VAD Silero en flux, whisper.cpp (FFI bindgen, D22), commandes vocales, insertion, double Ctrl. Indépendant de l'UI, testé avec `cargo test -p kanto-core` |
+| `app/` | App Tauri 2 : `src/` = HUD Vue 3 + TypeScript, `src-tauri/` = zone de notification, fenêtre HUD non activante, branchement sur `kanto_core` |
 | `spike/` | Mesures et prototypes jetables (bench, insertion, pipeline) : voir `spike/README.md` |
 | `mockups/` | Maquettes HTML (HUD) |
 | `tools/` | `make-icon.py` (icône), `e2e-app.py` (test de bout en bout de l'app) |
@@ -20,8 +20,8 @@ Dictée vocale **100 % locale** (whisper.cpp) dans n'importe quelle fenêtre Win
 
 ## Version portable (D24)
 
-`powershell -File tools/make-dist.ps1` → `dist/Whisper_soft/` et `dist/Whisper_soft-<version>.zip` (≈ 21 Mo, sans modèles). Copier le dossier suffit : runtimes Visual C++ inclus, Vulkan utilisé seulement si le pilote est présent.
-- Modèles : téléchargés par l'app (Réglages…) dans `%LOCALAPPDATA%\Whisper_soft\models`, ou dossier pointé par `WHISPER_SOFT_MODELS`. Réglages : `%APPDATA%\Whisper_soft\config.json`.
+`powershell -File tools/make-dist.ps1` → `dist/Kanto/` et `dist/Kanto-<version>.zip` (≈ 21 Mo, sans modèles). Copier le dossier suffit : runtimes Visual C++ inclus, Vulkan utilisé seulement si le pilote est présent.
+- Modèles : téléchargés par l'app (Réglages…) dans `%LOCALAPPDATA%\Kanto\models`, ou dossier pointé par `KANTO_MODELS`. Réglages : `%APPDATA%\Kanto\config.json`.
 
 ## Lancer
 
@@ -29,7 +29,7 @@ Dictée vocale **100 % locale** (whisper.cpp) dans n'importe quelle fenêtre Win
 cd app
 npm install
 npx tauri dev                 # développement (HUD rechargé à chaud)
-npx tauri build --no-bundle   # exécutable : target/release/whisper-soft.exe (+ DLL whisper/ggml à côté)
+npx tauri build --no-bundle   # exécutable : target/release/kanto.exe (+ DLL whisper/ggml à côté)
 ```
 
 Utilisation : **double Ctrl** (ou Ctrl+Alt+Espace selon les réglages) (ou clic gauche sur l'icône de la zone de notification) active / coupe l'écoute. Le texte est inséré dans la fenêtre active à chaque pause. Commandes : « à la ligne », « nouveau paragraphe », « annule la phrase », « fin de dictée ». L'icône peut être rangée dans le menu ^ de la zone de notification par Windows : la glisser dans la barre pour la garder visible.
@@ -37,13 +37,13 @@ Utilisation : **double Ctrl** (ou Ctrl+Alt+Espace selon les réglages) (ou clic 
 ## Tests
 
 ```bash
-cargo test -p whisper-soft-core --release            # commandes, filtre, répétitions, double Ctrl
+cargo test -p kanto-core --release            # commandes, filtre, répétitions, double Ctrl
 python tools/e2e-app.py spike/audio/commandes.wav     # app complète sur un WAV, insertion dans une fenêtre de test
 SCRATCH=<dossier> node tools/e2e-settings.mjs         # réglages dans l'app réelle (CDP WebView2) : 1er lancement, téléchargement, enregistrement
-cargo run -p whisper-soft-core --release --example shortcuts                 # double Ctrl / Ctrl+Alt+Espace
-cargo run -p whisper-soft-core --release --example download -- <dossier> base  # téléchargeur seul
+cargo run -p kanto-core --release --example shortcuts                 # double Ctrl / Ctrl+Alt+Espace
+cargo run -p kanto-core --release --example download -- <dossier> base  # téléchargeur seul
 ```
 
 Les tests de bout en bout isolent `APPDATA` et le dossier des modèles : ils ne touchent pas la configuration réelle. Pour piloter l'interface de l'app : `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9223`.
 
-Variables de développement : `WHISPER_SOFT_MODELS`, `WHISPER_SOFT_FILE` (WAV au lieu du micro), `WHISPER_SOFT_INSERT_CLASS` (n'insère que dans cette classe de fenêtre), `WHISPER_SOFT_AUTOSTART=1`, `WHISPER_SOFT_EXIT_IDLE=1`, `WHISPER_SOFT_SETTINGS=1` (ouvre les réglages).
+Variables de développement : `KANTO_MODELS`, `KANTO_FILE` (WAV au lieu du micro), `KANTO_INSERT_CLASS` (n'insère que dans cette classe de fenêtre), `KANTO_AUTOSTART=1`, `KANTO_EXIT_IDLE=1`, `KANTO_SETTINGS=1` (ouvre les réglages).

@@ -1,5 +1,5 @@
 #![allow(non_snake_case)]
-// Test manuel du téléchargeur : cargo run -p whisper-soft-core --release --example download -- <dossier> <clé>...
+// Test manuel du téléchargeur : cargo run -p kanto-core --release --example download -- <dossier> <clé>...
 use std::sync::atomic::AtomicBool;
 
 fn main() {
@@ -9,11 +9,11 @@ fn main() {
     for K in &A[1..] {
         let T0 = std::time::Instant::now();
         let mut LastPct = 0;
-        let R = ws_core::models::Download(&Dir, K, &Cancel, |D, T| {
+        let R = kanto_core::models::Download(&Dir, K, &Cancel, |D, T| {
             let P = D * 100 / T.max(1);
             if P >= LastPct + 25 { LastPct = P; println!("  {K} : {P} %"); }
         });
-        println!("{K} : {:?} en {:.1} s, installé = {}", R, T0.elapsed().as_secs_f64(), ws_core::models::IsInstalled(&Dir, K));
+        println!("{K} : {:?} en {:.1} s, installé = {}", R, T0.elapsed().as_secs_f64(), kanto_core::models::IsInstalled(&Dir, K));
     }
-    println!("manquants pour small + partiel : {:?}", ws_core::models::Missing(&Dir, "small", true));
+    println!("manquants pour small + partiel : {:?}", kanto_core::models::Missing(&Dir, "small", true));
 }

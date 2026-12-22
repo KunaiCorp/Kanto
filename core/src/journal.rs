@@ -1,4 +1,4 @@
-// Journal de diagnostic : %LOCALAPPDATA%\Whisper_soft\journal.log (sortie brute de whisper par phrase).
+// Journal de diagnostic : %LOCALAPPDATA%\Kanto\journal.log (sortie brute de whisper par phrase).
 // Reste sur le poste ; remis à zéro au-delà de 1 Mo.
 use std::io::Write as _;
 use std::sync::Mutex;
@@ -6,8 +6,8 @@ use std::sync::Mutex;
 static LOCK: Mutex<()> = Mutex::new(());
 
 pub fn Path() -> std::path::PathBuf {
-    let Base = std::env::var_os("WHISPER_SOFT_JOURNAL").map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join("Whisper_soft").join("journal.log"));
+    let Base = std::env::var_os("KANTO_JOURNAL").map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join("Kanto").join("journal.log"));
     Base
 }
 

@@ -4,8 +4,8 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter};
-use ws_core::models::{self, ModelStatus};
-use ws_core::{Settings, State};
+use kanto_core::models::{self, ModelStatus};
+use kanto_core::{Settings, State};
 
 static DOWNLOADS: Mutex<Option<HashMap<String, Arc<AtomicBool>>>> = Mutex::new(None);
 
@@ -41,7 +41,7 @@ pub fn engine_state() -> State {
 
 #[tauri::command(async)]
 pub fn list_mics() -> Vec<String> {
-    ws_core::audio::ListMics()
+    kanto_core::audio::ListMics()
 }
 
 #[tauri::command(async)]
@@ -59,13 +59,13 @@ pub fn save_settings(App: AppHandle, settings: Settings) -> Result<bool, String>
     New.Validate();
     let Old = crate::CurrentSettings();
     if New.Shortcut != Old.Shortcut {
-        ws_core::hotkey::SetShortcut(New.Shortcut)?;
+        kanto_core::hotkey::SetShortcut(New.Shortcut)?;
     }
     New.Save()?;
     let Reload = New.EngineKey() != Old.EngineKey() || crate::CurrentState() == State::Error;
     *crate::SETTINGS.lock().unwrap() = Some(New);
     if Reload { crate::Reload(&App); }
-    if crate::CurrentSettings().NeedsBench() && std::env::var("WHISPER_SOFT_NO_BENCH").is_err() { crate::StartBench(&App); }
+    if crate::CurrentSettings().NeedsBench() && std::env::var("KANTO_NO_BENCH").is_err() { crate::StartBench(&App); }
     Ok(Reload)
 }
 
@@ -142,8 +142,8 @@ pub fn reset_hud_positions() {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AccelView {
-    Gpus: Vec<ws_core::GpuInfo>,
-    Bench: Option<ws_core::bench::BenchResult>,
+    Gpus: Vec<kanto_core::GpuInfo>,
+    Bench: Option<kanto_core::bench::BenchResult>,
     /// le résultat correspond au modèle et au matériel actuels
     Current: bool,
     Running: bool,
@@ -154,9 +154,9 @@ pub struct AccelView {
 #[tauri::command(async)]
 pub fn get_acceleration() -> AccelView {
     let S = crate::CurrentSettings();
-    let Gpus = ws_core::engine::ListGpus();
-    let Bench = ws_core::bench::Load();
-    let Current = Bench.as_ref().map(|b| ws_core::bench::IsCurrent(b, &S.Model, &Gpus)).unwrap_or(false);
+    let Gpus = kanto_core::engine::ListGpus();
+    let Bench = kanto_core::bench::Load();
+    let Current = Bench.as_ref().map(|b| kanto_core::bench::IsCurrent(b, &S.Model, &Gpus)).unwrap_or(false);
     let Active = S.ResolveGpu().map(|g| format!("gpu:{g}")).unwrap_or("cpu".into());
     AccelView { Gpus, Bench, Current, Running: crate::BENCH_RUNNING.load(SeqCst), Active }
 }

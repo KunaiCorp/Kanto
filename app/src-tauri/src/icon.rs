@@ -1,6 +1,6 @@
 // Icônes de la zone de notification dessinées à la volée (D13 : la couleur porte l'état)
 use tauri::image::Image;
-use ws_core::State;
+use kanto_core::State;
 
 fn SegDist(Px: f32, Py: f32, Ax: f32, Ay: f32, Bx: f32, By: f32) -> f32 {
     let (Dx, Dy) = (Bx - Ax, By - Ay);

@@ -22,7 +22,7 @@ def Send(V):
     A = (INPUT * len(V))(*V); return U.SendInput(len(V), A, ctypes.sizeof(INPUT))
 
 Cls, Dll = sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else ''
-P = subprocess.Popen(['C:/dev/Whisper_soft/spike/input-test/target/release/input-test.exe', 'target'], env=dict(os.environ, WS_TARGET_EDIT_CLASS=Cls, WS_TARGET_EDIT_DLL=Dll))
+P = subprocess.Popen([os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'spike/input-test/target/release/input-test.exe'), 'target'], env=dict(os.environ, WS_TARGET_EDIT_CLASS=Cls, WS_TARGET_EDIT_DLL=Dll))
 for _ in range(100):
     H = U.FindWindowW('WsSpikeTarget', None)
     if H: break

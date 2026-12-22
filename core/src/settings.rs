@@ -1,4 +1,4 @@
-// Réglages persistants (§ 8) : %APPDATA%\Whisper_soft\config.json ; modèles dans %LOCALAPPDATA%\Whisper_soft\models
+// Réglages persistants (§ 8) : %APPDATA%\Kanto\config.json ; modèles dans %LOCALAPPDATA%\Kanto\models
 use crate::dictation::Config;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -37,14 +37,28 @@ fn Env(K: &str) -> PathBuf {
     PathBuf::from(std::env::var(K).unwrap_or_else(|_| ".".into()))
 }
 
+/// Ancien nom (Whisper_soft, avant D26) : déplace %APPDATA%\Whisper_soft et %LOCALAPPDATA%\Whisper_soft vers
+/// Kanto au premier lancement (réglages, mesure, position du HUD, modèles, journal). Sans effet ensuite.
+pub fn MigrateLegacyDirs() {
+    for Base in ["APPDATA", "LOCALAPPDATA"] {
+        let (Old, New) = (Env(Base).join("Whisper_soft"), Env(Base).join("Kanto"));
+        if Old.is_dir() && !New.exists() {
+            match std::fs::rename(&Old, &New) {
+                Ok(()) => eprintln!("données déplacées : {} → {}", Old.display(), New.display()),
+                Err(E) => eprintln!("déplacement de {} impossible : {E}", Old.display()),
+            }
+        }
+    }
+}
+
 pub fn ConfigPath() -> PathBuf {
-    Env("APPDATA").join("Whisper_soft").join("config.json")
+    Env("APPDATA").join("Kanto").join("config.json")
 }
 
 pub fn DefaultModelsDir() -> PathBuf {
-    match std::env::var("WHISPER_SOFT_MODELS") {
+    match std::env::var("KANTO_MODELS") {
         Ok(D) => PathBuf::from(D),
-        Err(_) => Env("LOCALAPPDATA").join("Whisper_soft").join("models"),
+        Err(_) => Env("LOCALAPPDATA").join("Kanto").join("models"),
     }
 }
 

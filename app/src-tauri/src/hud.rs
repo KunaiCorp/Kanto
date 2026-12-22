@@ -13,7 +13,7 @@ use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM}
 use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, HMONITOR, MONITORINFO, MONITORINFOEXW, MONITOR_DEFAULTTONEAREST};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
-use ws_core::State;
+use kanto_core::State;
 
 static HUD: AtomicIsize = AtomicIsize::new(0);
 static GEN: AtomicU64 = AtomicU64::new(0);
@@ -34,7 +34,7 @@ struct Offset {
 }
 
 fn PositionsPath() -> std::path::PathBuf {
-    ws_core::settings::ConfigPath().with_file_name("hud.json")
+    kanto_core::settings::ConfigPath().with_file_name("hud.json")
 }
 
 fn Hwnd() -> HWND {

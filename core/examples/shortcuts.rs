@@ -4,7 +4,7 @@ use std::mem::{size_of, zeroed};
 use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
 use std::time::Duration;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
-use ws_core::Shortcut;
+use kanto_core::Shortcut;
 
 static HITS: AtomicU32 = AtomicU32::new(0);
 
@@ -30,14 +30,14 @@ fn Check(Name: &str, Expected: u32, F: impl Fn()) {
 }
 
 fn main() {
-    ws_core::hotkey::Install(|| { HITS.fetch_add(1, SeqCst); }).unwrap();
+    kanto_core::hotkey::Install(|| { HITS.fetch_add(1, SeqCst); }).unwrap();
     std::thread::sleep(Duration::from_millis(200));
     Check("mode double Ctrl : double Ctrl", 1, DoubleCtrl);
     Check("mode double Ctrl : Ctrl+Alt+Espace", 0, CtrlAltSpace);
-    println!("bascule : {:?}", ws_core::hotkey::SetShortcut(Shortcut::CtrlAltSpace));
+    println!("bascule : {:?}", kanto_core::hotkey::SetShortcut(Shortcut::CtrlAltSpace));
     Check("mode Ctrl+Alt+Espace : Ctrl+Alt+Espace", 1, CtrlAltSpace);
     Check("mode Ctrl+Alt+Espace : double Ctrl", 0, DoubleCtrl);
-    println!("bascule : {:?}", ws_core::hotkey::SetShortcut(Shortcut::DoubleCtrl));
+    println!("bascule : {:?}", kanto_core::hotkey::SetShortcut(Shortcut::DoubleCtrl));
     Check("retour double Ctrl : double Ctrl", 1, DoubleCtrl);
     Check("retour double Ctrl : Ctrl+Alt+Espace", 0, CtrlAltSpace);
 }

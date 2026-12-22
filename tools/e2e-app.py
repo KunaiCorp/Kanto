@@ -1,11 +1,11 @@
-# Test de bout en bout de l'app Whisper_soft (exécutable Tauri) :
+# Test de bout en bout de l'app Kanto (exécutable Tauri) :
 #   fenêtre cible de test au premier plan → app lancée avec un WAV à la place du micro, insertion limitée
 #   à la classe de la cible → captures d'écran du HUD pendant la dictée → relecture du texte reçu
 import ctypes, json, os, subprocess, sys, time
 from ctypes import wintypes
 
-Root = 'C:/dev/Whisper_soft'
-Exe = os.environ.get('WS_EXE', f'{Root}/target/release/whisper-soft.exe')
+Root = os.path.dirname(os.path.dirname(os.path.abspath(__file__))).replace('\\', '/')  # racine du dépôt, quel que soit le nom du dossier
+Exe = os.environ.get('WS_EXE', f'{Root}/target/release/kanto.exe')
 Wav = sys.argv[1] if len(sys.argv) > 1 else f'{Root}/spike/audio/commandes.wav'
 Shots = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.environ.get('TMPDIR', '.'), 'ws-e2e')
 Expected = sys.argv[3] if len(sys.argv) > 3 else None
@@ -41,9 +41,9 @@ time.sleep(0.3)
 print('cible au premier plan :', U.GetForegroundWindow() == Hwnd)
 
 # réglages et modèles isolés : ne touche ni la config ni les modèles de l'utilisateur
-Env = dict(os.environ, APPDATA=os.path.join(Shots, 'appdata'), WHISPER_SOFT_MODELS=f'{Root}/spike/models', WHISPER_SOFT_FILE=Wav, WHISPER_SOFT_INSERT_CLASS='WsSpikeTarget', WHISPER_SOFT_AUTOSTART='1', WHISPER_SOFT_EXIT_IDLE='1',
-           WHISPER_SOFT_NO_BENCH='1', WHISPER_SOFT_MULTI_INSTANCE='1',
-           WHISPER_SOFT_JOURNAL=os.path.join(Shots, 'journal.log'))
+Env = dict(os.environ, APPDATA=os.path.join(Shots, 'appdata'), KANTO_MODELS=f'{Root}/spike/models', KANTO_FILE=Wav, KANTO_INSERT_CLASS='WsSpikeTarget', KANTO_AUTOSTART='1', KANTO_EXIT_IDLE='1',
+           KANTO_NO_BENCH='1', KANTO_MULTI_INSTANCE='1',
+           KANTO_JOURNAL=os.path.join(Shots, 'journal.log'))
 T0 = time.time()
 App = subprocess.Popen([Exe], env=Env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace')
 Lost = 0

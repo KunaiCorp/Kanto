@@ -2,7 +2,8 @@
 // affichage dans les réglages (CDP WebView2, port 9223), puis bouton « Mesurer à nouveau »
 import fs from 'fs';
 
-const Root = 'C:/dev/Whisper_soft';
+// racine du dépôt, quel que soit le nom du dossier
+const Root = decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/$/, '');
 const Scratch = process.env.SCRATCH;
 const Out = `${Scratch}/ws-settings`;
 fs.mkdirSync(Out, { recursive: true });
@@ -15,7 +16,7 @@ const ReadLog = () => fs.existsSync(`${Out}/app.log`) ? fs.readFileSync(`${Out}/
 
 // 1. sans client CDP : un client CDP connecté pendant la mesure l'a empêchée de finir (cause non trouvée, cas
 //    propre aux tests ; en lancement normal la mesure passe en ~10 s, réglages ouverts ou non)
-const BenchFile = `${Scratch}/appdata-bench/Whisper_soft/bench.json`;
+const BenchFile = `${Scratch}/appdata-bench/Kanto/bench.json`;
 const T0 = Date.now();
 while (!fs.existsSync(BenchFile) && Date.now() - T0 < 90000) await Sleep(500);
 console.log(`mesure automatique : ${fs.existsSync(BenchFile) ? 'terminée' : 'ABSENTE'} après ${((Date.now() - T0) / 1000).toFixed(1)} s`);
@@ -47,7 +48,7 @@ const Shot = async N => {
 await Sleep(800);
 console.log('fin :', await Accel());
 await Shot('6-bench-resultat');
-console.log('bench.json :', fs.existsSync(`${Scratch}/appdata-bench/Whisper_soft/bench.json`) ? JSON.stringify(JSON.parse(fs.readFileSync(`${Scratch}/appdata-bench/Whisper_soft/bench.json`, 'utf8')).entries.map(e => [e.label, e.ms])) : 'ABSENT');
+console.log('bench.json :', fs.existsSync(`${Scratch}/appdata-bench/Kanto/bench.json`) ? JSON.stringify(JSON.parse(fs.readFileSync(`${Scratch}/appdata-bench/Kanto/bench.json`, 'utf8')).entries.map(e => [e.label, e.ms])) : 'ABSENT');
 console.log('erreurs JS :', JSON.stringify(S.Errs));
 S.Ws.close(); App.kill(); await Sleep(400);
 console.log('--- journal ---\n' + ReadLog().split('\n').filter(l => !l.startsWith('ggml_vulkan')).join('\n').trim());

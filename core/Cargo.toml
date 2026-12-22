@@ -1,12 +1,12 @@
 [package]
-name = "whisper-soft-core"
+name = "kanto-core"
 version = "0.1.0"
 edition = "2021"
 publish = false
-description = "Cœur de Whisper_soft : audio, VAD Silero en flux, whisper.cpp, commandes, insertion, double Ctrl"
+description = "Cœur de Kanto : audio, VAD Silero en flux, whisper.cpp, commandes, insertion, double Ctrl"
 
 [lib]
-name = "ws_core"
+name = "kanto_core"
 
 [dependencies]
 cpal = "0.18"

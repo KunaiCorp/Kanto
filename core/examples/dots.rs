@@ -2,8 +2,8 @@
 // Cherche les sorties « ... » : chaque wav, à plusieurs gains, contexte réduit puis complet
 fn main() {
     let A: Vec<String> = std::env::args().skip(1).collect();
-    ws_core::engine::Quiet();
-    let E = ws_core::engine::Engine::Load(&A[0], "small", None).unwrap();
+    kanto_core::engine::Quiet();
+    let E = kanto_core::engine::Engine::Load(&A[0], "small", None).unwrap();
     for W in &A[1..] {
         let mut R = hound::WavReader::open(W).unwrap();
         let S: Vec<f32> = R.samples::<i16>().map(|s| s.unwrap() as f32 / 32768.0).collect();

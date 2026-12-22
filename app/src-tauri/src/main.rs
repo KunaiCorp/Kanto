@@ -1,16 +1,16 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #![allow(non_snake_case)]
-// Whisper_soft : application zone de notification + HUD + réglages ; le moteur vit dans ws_core
+// Kanto : application zone de notification + HUD + réglages ; le moteur vit dans kanto_core
 //
 // Variables d'environnement de développement :
-//   WHISPER_SOFT_MODELS        dossier des modèles (défaut : %LOCALAPPDATA%\Whisper_soft\models)
-//   WHISPER_SOFT_FILE          rejoue ce WAV au lieu du micro (tests)
-//   WHISPER_SOFT_INSERT_CLASS  n'insère que dans les fenêtres de cette classe (tests)
-//   WHISPER_SOFT_AUTOSTART=1   démarre l'écoute dès les modèles chargés
-//   WHISPER_SOFT_EXIT_IDLE=1   quitte au retour au repos après une écoute (tests de bout en bout)
-//   WHISPER_SOFT_SETTINGS=1    ouvre les réglages au démarrage
-//   WHISPER_SOFT_NO_BENCH=1    pas de mini-bench automatique (tests)
-//   WHISPER_SOFT_MULTI_INSTANCE=1  autorise une 2e instance (tests à côté de l'instance de l'utilisateur)
+//   KANTO_MODELS        dossier des modèles (défaut : %LOCALAPPDATA%\Kanto\models)
+//   KANTO_FILE          rejoue ce WAV au lieu du micro (tests)
+//   KANTO_INSERT_CLASS  n'insère que dans les fenêtres de cette classe (tests)
+//   KANTO_AUTOSTART=1   démarre l'écoute dès les modèles chargés
+//   KANTO_EXIT_IDLE=1   quitte au retour au repos après une écoute (tests de bout en bout)
+//   KANTO_SETTINGS=1    ouvre les réglages au démarrage
+//   KANTO_NO_BENCH=1    pas de mini-bench automatique (tests)
+//   KANTO_MULTI_INSTANCE=1  autorise une 2e instance (tests à côté de l'instance de l'utilisateur)
 
 mod commands;
 mod hud;
@@ -20,7 +20,7 @@ mod tray;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Arc, Mutex, OnceLock};
 use tauri::{AppHandle, Emitter, Manager, WindowEvent};
-use ws_core::{models, Dictation, Event, Settings, State};
+use kanto_core::{models, Dictation, Event, Settings, State};
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
 static DICTATION: Mutex<Option<Dictation>> = Mutex::new(None);
@@ -37,7 +37,7 @@ struct BenchEvent {
     Label: Option<String>,
 }
 
-/// Mini-bench CPU / GPU (D18) dans un processus séparé (`whisper-soft.exe --bench <dossier> <modèle>`) :
+/// Mini-bench CPU / GPU (D18) dans un processus séparé (`kanto.exe --bench <dossier> <modèle>`) :
 /// n'ajoute pas une 3e copie du modèle à l'app, isole l'état ggml / Vulkan du moteur en service, et un
 /// blocage éventuel ne gèle pas l'app (délai de 3 min). Recharge le moteur si le choix change.
 pub fn StartBench(App: &AppHandle) {
@@ -53,7 +53,7 @@ pub fn StartBench(App: &AppHandle) {
         // la mesure charge tout le processeur : jamais pendant une dictée (vu en test réel : 5 à 8 s par phrase).
         // Attente de 10 s sans dictée ; si une dictée démarre pendant la mesure, elle est tuée et relancée plus tard.
         let Dictating = || !matches!(CurrentState(), State::Idle | State::Error | State::Loading);
-        let mut Result: Option<ws_core::bench::BenchResult> = None;
+        let mut Result: Option<kanto_core::bench::BenchResult> = None;
         for _Attempt in 0..20 {
             let mut Quiet = 0;
             while Quiet < 10 { std::thread::sleep(std::time::Duration::from_secs(1)); Quiet = if Dictating() { 0 } else { Quiet + 1 }; }
@@ -92,7 +92,7 @@ pub fn StartBench(App: &AppHandle) {
         match &Result {
             Some(R) => {
                 eprintln!("mini-bench : {:?} → {}", R.Entries.iter().map(|e| (e.Label.clone(), e.Ms)).collect::<Vec<_>>(), R.Chosen);
-                let _ = ws_core::bench::Save(R);
+                let _ = kanto_core::bench::Save(R);
             }
             None => eprintln!("mini-bench : échec (processus de mesure interrompu)"),
         }
@@ -107,7 +107,7 @@ pub fn StartBench(App: &AppHandle) {
 fn BenchMode(Args: &[String]) -> ! {
     use std::io::Write;
     let Threads = std::thread::available_parallelism().map(|n| n.get() as i32).unwrap_or(4);
-    let R = ws_core::bench::Run(std::path::Path::new(&Args[0]), &Args[1], Threads, |L| {
+    let R = kanto_core::bench::Run(std::path::Path::new(&Args[0]), &Args[1], Threads, |L| {
         println!("progress:{L}");
         let _ = std::io::stdout().flush();
     });
@@ -151,10 +151,10 @@ pub fn Reload(App: &AppHandle) {
         return;
     }
     let mut Cfg = S.ToConfig();
-    Cfg.FileSource = std::env::var("WHISPER_SOFT_FILE").ok();
-    Cfg.InsertClass = std::env::var("WHISPER_SOFT_INSERT_CLASS").ok();
+    Cfg.FileSource = std::env::var("KANTO_FILE").ok();
+    Cfg.InsertClass = std::env::var("KANTO_INSERT_CLASS").ok();
     let H2 = App.clone();
-    let Sink: ws_core::Sink = Arc::new(move |E: Event| OnEvent(&H2, E));
+    let Sink: kanto_core::Sink = Arc::new(move |E: Event| OnEvent(&H2, E));
     *DICTATION.lock().unwrap() = Some(Dictation::Spawn(Cfg, Sink));
 }
 
@@ -165,7 +165,7 @@ fn OnEvent(App: &AppHandle, E: Event) {
             tray::SetState(App, *St);
             hud::OnState(*St);
             if *St == State::Listening { WAS_ACTIVE.store(true, SeqCst); }
-            if *St == State::Idle && std::env::var("WHISPER_SOFT_EXIT_IDLE").is_ok() && WAS_ACTIVE.load(SeqCst) {
+            if *St == State::Idle && std::env::var("KANTO_EXIT_IDLE").is_ok() && WAS_ACTIVE.load(SeqCst) {
                 let A = App.clone();
                 // laisse le temps au dernier texte d'être inséré
                 std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_secs(4)); A.exit(0) });
@@ -188,7 +188,7 @@ fn main() {
     if Args.len() == 3 && Args[0] == "--bench" { BenchMode(&Args[1..]); }
     let mut B = tauri::Builder::default();
     // tests : une 2e instance isolée doit pouvoir tourner à côté de celle de l'utilisateur
-    if std::env::var("WHISPER_SOFT_MULTI_INSTANCE").is_err() {
+    if std::env::var("KANTO_MULTI_INSTANCE").is_err() {
         B = B.plugin(tauri_plugin_single_instance::init(|App, _Argv, _Cwd| OpenSettings(App)));
     }
     B
@@ -198,6 +198,8 @@ fn main() {
             commands::engine_state, commands::hud_layout, commands::reset_hud_positions, commands::get_acceleration, commands::run_bench,
         ])
         .setup(|App| {
+            // après le contrôle d'instance unique : jamais pendant qu'une autre instance utilise les dossiers
+            kanto_core::settings::MigrateLegacyDirs();
             let Handle = App.handle().clone();
             let _ = APP.set(Handle.clone());
             hud::Init(&Handle)?;
@@ -213,21 +215,21 @@ fn main() {
             let Shortcut = S.Shortcut;
             *SETTINGS.lock().unwrap() = Some(S.clone());
 
-            ws_core::hotkey::Install(Toggle)?;
-            if let Err(E) = ws_core::hotkey::SetShortcut(Shortcut) { eprintln!("raccourci : {E}"); }
+            kanto_core::hotkey::Install(Toggle)?;
+            if let Err(E) = kanto_core::hotkey::SetShortcut(Shortcut) { eprintln!("raccourci : {E}"); }
             Reload(&Handle);
-            if S.NeedsBench() && std::env::var("WHISPER_SOFT_NO_BENCH").is_err() {
+            if S.NeedsBench() && std::env::var("KANTO_NO_BENCH").is_err() {
                 // laisse le moteur se charger d'abord ; la dictée reste utilisable pendant la mesure
                 let H3 = Handle.clone();
                 StartBench(&H3);
             }
             let FirstRun = !models::Missing(&S.ModelsDir(), &S.Model, S.PartialText).is_empty();
-            if FirstRun || std::env::var("WHISPER_SOFT_SETTINGS").is_ok() { OpenSettings(&Handle); }
-            if std::env::var("WHISPER_SOFT_AUTOSTART").is_ok() {
+            if FirstRun || std::env::var("KANTO_SETTINGS").is_ok() { OpenSettings(&Handle); }
+            if std::env::var("KANTO_AUTOSTART").is_ok() {
                 if let Some(D) = DICTATION.lock().unwrap().as_ref() { D.Start(); } // traité dès la fin du chargement
             }
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("démarrage de Whisper_soft");
+        .expect("démarrage de Kanto");
 }

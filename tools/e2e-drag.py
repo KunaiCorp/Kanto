@@ -3,8 +3,8 @@
 import ctypes, json, os, subprocess, sys, time
 from ctypes import wintypes
 
-Root = 'C:/dev/Whisper_soft'
-Exe = os.environ.get('WS_EXE', f'{Root}/target/release/whisper-soft.exe')
+Root = os.path.dirname(os.path.dirname(os.path.abspath(__file__))).replace('\\', '/')
+Exe = os.environ.get('WS_EXE', f'{Root}/target/release/kanto.exe')
 Scratch = sys.argv[1]
 AppData = os.path.join(Scratch, 'appdata-drag')
 ctypes.windll.shcore.SetProcessDpiAwareness(2)
@@ -23,16 +23,16 @@ def FindHud(Pid):
         P = wintypes.DWORD(); U.GetWindowThreadProcessId(H, ctypes.byref(P))
         T = ctypes.create_unicode_buffer(64); U.GetWindowTextW(H, T, 64)
         R = Rect(H)
-        # HUD = fenêtre visible du processus, titre « Whisper_soft », WS_EX_NOACTIVATE, au moins 300 px de large
-        if P.value == Pid and U.IsWindowVisible(H) and T.value == 'Whisper_soft' and U.GetWindowLongW(H, -20) & 0x08000000 and R[2] - R[0] >= 300:
+        # HUD = fenêtre visible du processus, titre « Kanto », WS_EX_NOACTIVATE, au moins 300 px de large
+        if P.value == Pid and U.IsWindowVisible(H) and T.value == 'Kanto' and U.GetWindowLongW(H, -20) & 0x08000000 and R[2] - R[0] >= 300:
             Found.append(H)
         return True
     U.EnumWindows(Proto(Cb), 0)
     return Found[0] if Found else None
 
 def Launch():
-    Env = dict(os.environ, APPDATA=AppData, WHISPER_SOFT_MODELS=f'{Root}/spike/models', WHISPER_SOFT_FILE=f'{Root}/spike/audio/enchaine.wav',
-               WHISPER_SOFT_INSERT_CLASS='WsSpikeTarget', WHISPER_SOFT_AUTOSTART='1', WHISPER_SOFT_NO_BENCH='1', WHISPER_SOFT_MULTI_INSTANCE='1')
+    Env = dict(os.environ, APPDATA=AppData, KANTO_MODELS=f'{Root}/spike/models', KANTO_FILE=f'{Root}/spike/audio/enchaine.wav',
+               KANTO_INSERT_CLASS='WsSpikeTarget', KANTO_AUTOSTART='1', KANTO_NO_BENCH='1', KANTO_MULTI_INSTANCE='1')
     P = subprocess.Popen([Exe], env=Env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(100):
         time.sleep(0.1)
@@ -78,7 +78,7 @@ print('HUD après :', R1, '→ déplacement', (R1[0] - R0[0], R1[1] - R0[1]), 'a
 print('cible toujours au premier plan :', U.GetForegroundWindow() == Hwnd)
 print('texte reçu pendant le glisser (doit rester vide ou ne contenir que la dictée) :', repr(EditText(Edit)[:60]))
 time.sleep(0.5)
-Pos = os.path.join(AppData, 'Whisper_soft', 'hud.json')
+Pos = os.path.join(AppData, 'Kanto', 'hud.json')
 print('hud.json :', open(Pos, encoding='utf-8').read().replace('\n', ' ') if os.path.exists(Pos) else 'ABSENT')
 App.kill(); time.sleep(0.8)
 

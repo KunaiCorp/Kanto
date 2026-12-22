@@ -3,20 +3,20 @@ use std::sync::Mutex;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Wry};
-use ws_core::State;
+use kanto_core::State;
 
 static TOGGLE_ITEM: Mutex<Option<MenuItem<Wry>>> = Mutex::new(None);
 
 pub fn Init(App: &AppHandle) -> tauri::Result<()> {
     let Toggle = MenuItem::with_id(App, "toggle", "Démarrer l'écoute (Ctrl ×2)", false, None::<&str>)?;
     let Settings = MenuItem::with_id(App, "settings", "Réglages…", true, None::<&str>)?;
-    let Quit = MenuItem::with_id(App, "quit", "Quitter Whisper_soft", true, None::<&str>)?;
+    let Quit = MenuItem::with_id(App, "quit", "Quitter Kanto", true, None::<&str>)?;
     let Sep = tauri::menu::PredefinedMenuItem::separator(App)?;
     let M = Menu::with_items(App, &[&Toggle, &Settings, &Sep, &Quit])?;
     *TOGGLE_ITEM.lock().unwrap() = Some(Toggle);
     TrayIconBuilder::with_id("main")
         .icon(crate::icon::ForState(State::Loading))
-        .tooltip("Whisper_soft : chargement des modèles…")
+        .tooltip("Kanto : chargement des modèles…")
         .menu(&M)
         .show_menu_on_left_click(false)
         .on_menu_event(|App, E| match E.id.as_ref() {
@@ -36,10 +36,10 @@ pub fn Init(App: &AppHandle) -> tauri::Result<()> {
 
 pub fn SetState(App: &AppHandle, St: State) {
     let Tip = match St {
-        State::Loading => "Whisper_soft : chargement des modèles…",
-        State::Idle => "Whisper_soft : écoute coupée (Ctrl ×2 pour dicter)",
-        State::Listening | State::Speech | State::Busy => "Whisper_soft : à l'écoute (Ctrl ×2 pour couper)",
-        State::Error => "Whisper_soft : à configurer (clic droit → Réglages…)",
+        State::Loading => "Kanto : chargement des modèles…",
+        State::Idle => "Kanto : écoute coupée (Ctrl ×2 pour dicter)",
+        State::Listening | State::Speech | State::Busy => "Kanto : à l'écoute (Ctrl ×2 pour couper)",
+        State::Error => "Kanto : à configurer (clic droit → Réglages…)",
     };
     if let Some(T) = App.tray_by_id("main") {
         let _ = T.set_icon(Some(crate::icon::ForState(St)));

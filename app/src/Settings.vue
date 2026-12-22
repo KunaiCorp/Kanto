@@ -145,7 +145,7 @@ onUnmounted(() => Listeners.forEach(U => U()))
     <header>
       <span class="logo"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="5.5" y="1.5" width="5" height="8.5" rx="2.5" /><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2" /></svg></span>
       <div class="titles">
-        <h1>Whisper_soft</h1>
+        <h1>Kanto</h1>
         <p class="state" :class="'e-' + Engine"><i />{{ EngineLabel }}</p>
       </div>
     </header>
