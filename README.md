@@ -107,7 +107,7 @@ Réglages › Réseau. Test local : `PROXY_AUTH=user:pass node tools/test-proxy.
 
 ## Contribuer
 
-Les échanges autour du projet suivent le [code de conduite](CODE_OF_CONDUCT.md).
+Voir [`CONTRIBUTING.md`](CONTRIBUTING.md). Les échanges autour du projet suivent le [code de conduite](CODE_OF_CONDUCT.md).
 
 ## Licence
 
