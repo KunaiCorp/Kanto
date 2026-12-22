@@ -1,6 +1,6 @@
 # Kanto : whitepaper de développement
 
-> Document vivant. Statut : **D1 à D30 validés ; MVP fonctionnel, version portable (`core/` + `app/`)** (21/12/2026).
+> Document vivant. Statut : **D1 à D31 validés ; MVP fonctionnel, version portable (`core/` + `app/`)** (21/12/2026).
 
 ## 1. Vision et périmètre
 
@@ -224,6 +224,7 @@ Comportements :
 | D28 | Logo : K massif traversé par une onde (la voix), blanc sur tuile corail `#d9480f`. Source unique : `tools/make-icons.py` (SVG dans `app/assets`, `icon.ico` 16 à 256 px avec une variante simplifiée jusqu'à 32 px, masque de la zone de notification). Près de l'horloge : logo en une couleur, gris au repos, gris atténué au chargement, bleu à l'écoute, rouge en erreur. L'interface garde le bleu de Windows | **validé** |
 | D29 | Installateur MSI par utilisateur : `%LOCALAPPDATA%\Programs\Kanto`, sans droits administrateur. Modèle WiX de Tauri adapté dans `app/src-tauri/wix/main.wxs` (celui d'origine impose Program Files). Une ancienne installation machine n'est pas retirée automatiquement : la désinstaller d'abord | **validé** |
 | D30 | Parakeet TDT 0.6B v3 (q8_0, moteur parakeet de whisper.cpp) : modèle par défaut, texte final et texte partiel (mêmes poids, deux états de calcul). Constaté à la voix réelle bien meilleur que Whisper. Les modèles Whisper restent proposés (partiel par base). Remplace D17 pour le modèle par défaut et précise D19. Limite : langue détectée, non réglable | **validé** |
+| D31 | Son au début de l'écoute (`sound/on.mp3`, volume réglable, 0 = muet). Le micro l'entend et Parakeet le transcrivait « Yeah » : les premières ~0,9 s (partie audible + 250 ms) sont ignorées. Pas de son de fin | **validé** |
 
 ## 13. Points ouverts
 - Tests manuels à faire par Jeremy : `spike/input-test` en mode `manual` dans VS Code, navigateur, Teams, Windows Terminal, Office et un terminal administrateur ; mode `hook` pour le double Ctrl physique.

@@ -15,6 +15,7 @@
 mod commands;
 mod hud;
 mod icon;
+mod sound;
 mod tray;
 
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
@@ -26,6 +27,8 @@ static APP: OnceLock<AppHandle> = OnceLock::new();
 static DICTATION: Mutex<Option<Dictation>> = Mutex::new(None);
 static SETTINGS: Mutex<Option<Settings>> = Mutex::new(None);
 static WAS_ACTIVE: AtomicBool = AtomicBool::new(false);
+/// écoute en cours, pour ne jouer le son qu'à son début (pas à chaque phrase)
+static LISTENING: AtomicBool = AtomicBool::new(false);
 static LAST_STATE: Mutex<State> = Mutex::new(State::Loading);
 pub static BENCH_RUNNING: AtomicBool = AtomicBool::new(false);
 
@@ -164,6 +167,17 @@ fn OnEvent(App: &AppHandle, E: Event) {
             *LAST_STATE.lock().unwrap() = *St;
             tray::SetState(App, *St);
             hud::OnState(*St);
+            match St {
+                State::Listening if !LISTENING.swap(true, SeqCst) => {
+                    // posé avant que la session ne lise le micro (cet appel vient de son thread)
+                    let Volume = CurrentSettings().SoundVolume;
+                    kanto_core::dictation::MUTE_MS.store(sound::MuteMs(Volume), SeqCst);
+                    sound::Play(Volume);
+                }
+                // fin d'écoute, rechargement ou panne
+                State::Idle | State::Loading | State::Error => LISTENING.store(false, SeqCst),
+                _ => {}
+            }
             if *St == State::Listening { WAS_ACTIVE.store(true, SeqCst); }
             if *St == State::Idle && std::env::var("KANTO_EXIT_IDLE").is_ok() && WAS_ACTIVE.load(SeqCst) {
                 let A = App.clone();
@@ -195,7 +209,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             commands::get_settings, commands::save_settings, commands::get_models, commands::list_mics,
             commands::download_model, commands::cancel_download, commands::delete_model, commands::open_models_dir,
-            commands::engine_state, commands::hud_layout, commands::reset_hud_positions, commands::get_acceleration, commands::run_bench,
+            commands::engine_state, commands::hud_layout, commands::reset_hud_positions, commands::get_acceleration, commands::run_bench, commands::preview_sound,
             commands::test_proxy, commands::system_proxy,
         ])
         .setup(|App| {

@@ -18,6 +18,8 @@ const PREROLL_CHUNKS: usize = 10; // 320 ms avant le début détecté
 const TAIL_MS: usize = 200; // silence conservé après la dernière trame parlée
 const MIN_SPEECH_MS: usize = 250;
 const MAX_SEGMENT_S: usize = 28;
+/// début d'écoute ignoré, en ms : l'application y joue son signal, que le micro entend
+pub static MUTE_MS: AtomicU32 = AtomicU32::new(0);
 const VAD_MODEL: &str = "silero-v5.1.2";
 
 #[derive(Clone, Debug)]
@@ -268,8 +270,12 @@ fn RunSession(Cfg: &Config, Sink: &Sink, S: &Arc<Shared>, Vad: &mut engine::Vad,
             Sink(Event::Level { Level: ((Db + 60.0) / 50.0).clamp(0.0, 1.0) });
             LevelAcc = (0.0, 0);
         }
-        let P = Vad.Prob(&C);
         let ChunkEnd = Pos + C.len();
+        if Pos < MUTE_MS.load(SeqCst) as usize * 16 {
+            Pos = ChunkEnd;
+            continue;
+        }
+        let P = Vad.Prob(&C);
         if !S.Speaking.load(SeqCst) {
             if P >= START_P {
                 S.UttId.fetch_add(1, SeqCst);

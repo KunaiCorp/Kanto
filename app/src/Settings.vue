@@ -10,7 +10,7 @@ type Shortcut = 'doubleCtrl' | 'ctrlAltSpace'
 interface SettingsData {
   model: string; partialText: boolean; micName: string | null; hangoverMs: number
   shortcut: Shortcut; newLineShift: boolean; modelsDir: string | null; acceleration: string
-  proxy: ProxySettings
+  proxy: ProxySettings; soundVolume: number
 }
 type ProxyMode = 'system' | 'none' | 'manual'
 // password : chiffré DPAPI côté app, jamais modifié ici (voir ProxyPassword)
@@ -86,6 +86,7 @@ async function TestProxy() {
   try { ProxyTest.value = { Kind: 'ok', Text: await invoke<string>('test_proxy', { proxy: Draft.value.proxy, proxyPassword: ProxyPassword.value }) } }
   catch (E) { ProxyTest.value = { Kind: 'err', Text: String(E) } }
 }
+function PreviewSound() { if (Draft.value) invoke('preview_sound', { volume: Draft.value.soundVolume }) }
 function ClearPassword() { ProxyPassword.value = '' }
 async function ResetHud() { await invoke('reset_hud_positions'); HudReset.value = true; window.setTimeout(() => { HudReset.value = false }, 2500) }
 
@@ -241,6 +242,11 @@ onUnmounted(() => Listeners.forEach(U => U()))
         <div class="rtext"><b>Pause de fin de phrase <output>{{ Draft.hangoverMs }} ms</output></b>
           <span>Silence après lequel la phrase est transcrite et insérée. Plus court : plus réactif, mais risque de couper une phrase hésitante.</span></div>
         <input type="range" min="300" max="2000" step="50" v-model.number="Draft.hangoverMs" aria-label="Pause de fin de phrase" />
+      </div>
+      <div class="row col">
+        <div class="rtext"><b>Volume du son <output>{{ Draft.soundVolume ? Draft.soundVolume + ' %' : 'Muet' }}</output></b>
+          <span>Signal au début de l’écoute. Relâchez le curseur pour l’entendre.</span></div>
+        <input type="range" min="0" max="100" step="5" v-model.number="Draft.soundVolume" @change="PreviewSound" aria-label="Volume du son" />
       </div>
       <div class="row">
         <div class="rtext"><b>« À la ligne » envoie Maj+Entrée</b><span>Pour les messageries (Teams, Slack…) où Entrée envoie le message.</span></div>

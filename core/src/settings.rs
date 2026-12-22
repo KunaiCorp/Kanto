@@ -25,13 +25,15 @@ pub struct Settings {
     pub ModelsDir: Option<String>,
     /// "auto" (mini-bench, D18), "cpu" ou "gpu:<n>"
     pub Acceleration: String,
+    /// volume du son de début d'écoute, 0 (muet) à 100
+    pub SoundVolume: u32,
     /// proxy des téléchargements (D27)
     pub Proxy: crate::net::ProxySettings,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { Model: crate::models::DEFAULT_KEY.into(), PartialText: true, MicName: None, HangoverMs: 700, Shortcut: Shortcut::DoubleCtrl, NewLineShift: false, ModelsDir: None, Acceleration: "auto".into(), Proxy: Default::default() }
+        Self { Model: crate::models::DEFAULT_KEY.into(), PartialText: true, MicName: None, HangoverMs: 700, Shortcut: Shortcut::DoubleCtrl, NewLineShift: false, ModelsDir: None, Acceleration: "auto".into(), SoundVolume: 60, Proxy: Default::default() }
     }
 }
 
@@ -86,6 +88,7 @@ impl Settings {
     pub fn Validate(&mut self) {
         if crate::models::Find(&self.Model).map(|m| !m.Selectable).unwrap_or(true) { self.Model = crate::models::DEFAULT_KEY.into(); }
         self.HangoverMs = self.HangoverMs.clamp(300, 2000);
+        self.SoundVolume = self.SoundVolume.min(100);
         if self.Acceleration != "auto" && self.Acceleration != "cpu" && crate::bench::ParseBackend(&self.Acceleration).is_none() {
             self.Acceleration = "auto".into();
         }

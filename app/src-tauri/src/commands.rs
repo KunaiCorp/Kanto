@@ -39,6 +39,11 @@ pub fn engine_state() -> State {
     crate::CurrentState()
 }
 
+#[tauri::command]
+pub fn preview_sound(volume: u32) {
+    crate::sound::Play(volume);
+}
+
 #[tauri::command(async)]
 pub fn list_mics() -> Vec<String> {
     kanto_core::audio::ListMics()

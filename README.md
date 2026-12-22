@@ -13,6 +13,7 @@ Kanto (« chanter » en espéranto) transcrit votre voix avec [Parakeet](https:/
 ## Fonctionnalités
 
 - **Partout** : navigateur, éditeur de code, messagerie, terminal, suite bureautique.
+- **Signal sonore** au début de l'écoute, volume réglable.
 - **HUD discret** qui ne vole jamais le focus, déplaçable, avec texte affiché en cours de dictée.
 - **Processeur ou carte graphique** : Vulkan utilisé si le pilote est présent, choix guidé par un mini-bench.
 - **Commandes vocales** pour mettre en forme sans toucher au clavier.
