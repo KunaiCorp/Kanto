@@ -10,6 +10,10 @@
 
 Kanto (« chanter » en espéranto) transcrit votre voix avec [Parakeet](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) ou Whisper, exécutés par [whisper.cpp](https://github.com/ggml-org/whisper.cpp) directement sur votre machine. Aucun audio ni texte n'est envoyé sur le réseau : la connexion ne sert qu'à télécharger les modèles.
 
+<p align="center">
+  <img src="app/assets/kanto-demo.gif" width="720" alt="Démo : double Ctrl, le HUD suit la dictée et le texte s'écrit dans la fenêtre active">
+</p>
+
 ## Fonctionnalités
 
 - **Partout** : navigateur, éditeur de code, messagerie, terminal, suite bureautique.
