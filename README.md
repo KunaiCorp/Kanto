@@ -51,3 +51,7 @@ Variables de développement : `KANTO_MODELS`, `KANTO_FILE` (WAV au lieu du micro
 ## Proxy (D27)
 
 Réglages › Réseau. Test local : `PROXY_AUTH=user:pass node tools/test-proxy.mjs 38080` (proxy CONNECT avec authentification Basic, journal des connexions), puis `KANTO_PROXY_MODE=manual KANTO_PROXY_URL=127.0.0.1:38080 KANTO_PROXY_USER=user KANTO_PROXY_PASSWORD=pass cargo run -p kanto-core --release --example download -- <dossier> --test`.
+
+## Logo (D28)
+
+`python tools/make-icons.py` (Pillow + Edge) régénère les SVG, `icon.ico`, `icon.png` et le masque de la zone de notification.

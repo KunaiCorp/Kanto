@@ -4,6 +4,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
+import Logo from '../assets/kanto-logo.svg'
 
 type Shortcut = 'doubleCtrl' | 'ctrlAltSpace'
 interface SettingsData {
@@ -163,7 +164,7 @@ onUnmounted(() => Listeners.forEach(U => U()))
 <template>
   <div class="page" v-if="Draft && Models">
     <header>
-      <span class="logo"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="5.5" y="1.5" width="5" height="8.5" rx="2.5" /><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2" /></svg></span>
+      <img class="logo" :src="Logo" alt="" />
       <div class="titles">
         <h1>Kanto</h1>
         <p class="state" :class="'e-' + Engine"><i />{{ EngineLabel }}</p>
@@ -338,8 +339,7 @@ onUnmounted(() => Listeners.forEach(U => U()))
 <style scoped>
 .page { max-width: 640px; margin: 0 auto; padding: 20px 24px 84px; }
 header { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
-.logo { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--page); flex: none; }
-.logo svg { width: 20px; height: 20px; }
+.logo { width: 40px; height: 40px; flex: none; }
 h1 { font: 600 20px/1.2 "Segoe UI Variable Display", var(--font); margin: 0; }
 .state { margin: 2px 0 0; color: var(--ink2); font-size: 13px; display: flex; align-items: center; gap: 6px; }
 .state i { width: 8px; height: 8px; border-radius: 50%; background: var(--ink3); }

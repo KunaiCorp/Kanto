@@ -6,5 +6,6 @@ export default defineConfig({
   plugins: [vue()],
   clearScreen: false,
   server: { port: 1420, strictPort: true },
-  build: { target: 'es2022', outDir: 'dist' }
+  // pas d'image intégrée en data: : la CSP de l'app les bloque
+  build: { target: 'es2022', outDir: 'dist', assetsInlineLimit: 0 }
 })
