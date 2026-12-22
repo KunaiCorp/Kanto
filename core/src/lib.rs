@@ -14,6 +14,7 @@ pub mod hotkey;
 mod hotkey_detector;
 pub mod insert;
 pub mod models;
+pub mod net;
 pub mod settings;
 pub mod text;
 

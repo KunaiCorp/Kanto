@@ -84,13 +84,15 @@ fn Hex(B: &[u8]) -> String {
 }
 
 /// Télécharge dans `<fichier>.part`, vérifie taille et SHA-256, puis renomme. `Progress(fait, total)`.
-pub fn Download(Dir: &Path, Key: &str, Cancel: &AtomicBool, mut Progress: impl FnMut(u64, u64)) -> Result<(), String> {
+pub fn Download(Dir: &Path, Key: &str, Proxy: &crate::net::ProxySettings, Cancel: &AtomicBool, mut Progress: impl FnMut(u64, u64)) -> Result<(), String> {
     let M = Find(Key).ok_or_else(|| format!("modèle inconnu : {Key}"))?;
     fs::create_dir_all(Dir).map_err(|e| format!("{} : {e}", Dir.display()))?;
     let Final = FilePath(Dir, Key);
     let Part = Final.with_extension("bin.part");
-    let mut Resp = ureq::get(M.Url).call().map_err(|e| format!("téléchargement : {e}"))?;
-    let mut Reader = Resp.body_mut().with_config().limit(M.Size + 1024).reader();
+    // WinHTTP + proxy des réglages (D27) ; 60 s sans données = échec
+    let Resp = crate::net::Get(M.Url, Proxy, Duration::from_secs(60)).map_err(|e| format!("téléchargement : {e}"))?;
+    if Resp.Status != 200 { return Err(format!("téléchargement : réponse HTTP {}", Resp.Status)); }
+    let mut Reader = Resp.take(M.Size + 1024);
     let mut F = fs::File::create(&Part).map_err(|e| e.to_string())?;
     let mut H = Sha256::new();
     let mut Buf = vec![0u8; 1 << 16];

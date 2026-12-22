@@ -196,6 +196,7 @@ fn main() {
             commands::get_settings, commands::save_settings, commands::get_models, commands::list_mics,
             commands::download_model, commands::cancel_download, commands::delete_model, commands::open_models_dir,
             commands::engine_state, commands::hud_layout, commands::reset_hud_positions, commands::get_acceleration, commands::run_bench,
+            commands::test_proxy, commands::system_proxy,
         ])
         .setup(|App| {
             // après le contrôle d'instance unique : jamais pendant qu'une autre instance utilise les dossiers

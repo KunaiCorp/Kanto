@@ -47,3 +47,7 @@ cargo run -p kanto-core --release --example download -- <dossier> base  # télé
 Les tests de bout en bout isolent `APPDATA` et le dossier des modèles : ils ne touchent pas la configuration réelle. Pour piloter l'interface de l'app : `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9223`.
 
 Variables de développement : `KANTO_MODELS`, `KANTO_FILE` (WAV au lieu du micro), `KANTO_INSERT_CLASS` (n'insère que dans cette classe de fenêtre), `KANTO_AUTOSTART=1`, `KANTO_EXIT_IDLE=1`, `KANTO_SETTINGS=1` (ouvre les réglages).
+
+## Proxy (D27)
+
+Réglages › Réseau. Test local : `PROXY_AUTH=user:pass node tools/test-proxy.mjs 38080` (proxy CONNECT avec authentification Basic, journal des connexions), puis `KANTO_PROXY_MODE=manual KANTO_PROXY_URL=127.0.0.1:38080 KANTO_PROXY_USER=user KANTO_PROXY_PASSWORD=pass cargo run -p kanto-core --release --example download -- <dossier> --test`.

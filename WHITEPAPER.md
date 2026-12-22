@@ -1,6 +1,6 @@
 # Kanto : whitepaper de développement
 
-> Document vivant. Statut : **D1 à D26 validés ; MVP fonctionnel, version portable (`core/` + `app/`)** (21/12/2026).
+> Document vivant. Statut : **D1 à D27 validés ; MVP fonctionnel, version portable (`core/` + `app/`)** (21/12/2026).
 
 ## 1. Vision et périmètre
 
@@ -220,6 +220,7 @@ Comportements :
 | D24 | Version portable : dossier autonome (`tools/make-dist.ps1` → `dist/Kanto` + zip), backends ggml chargés à la demande (`GGML_BACKEND_DL`, variantes CPU SSE4.2 → AVX-512, Vulkan facultatif), runtimes VC++/OpenMP embarqués ; réglages et modèles restent dans AppData | **validé** |
 | D25 | Bloc-notes Windows 11 : collage d'office (la frappe VK_PACKET y arrive en points) ; liste `PASTE_CLASSES` | **validé** |
 | D26 | Nom du produit : **Kanto** (« chanter » en espéranto), ex-Whisper_soft. Renommés : exe `kanto.exe`, crates `kanto-core` / `kanto_core`, variables `KANTO_*`, identifiant `fr.chomaz.kanto`, dossiers `%APPDATA%\Kanto` et `%LOCALAPPDATA%\Kanto` (déplacés depuis `Whisper_soft` au premier lancement). Conservés : dossier du dépôt `C:\dev\Whisper_soft`, spike historique. Les scripts de test calculent la racine du dépôt depuis leur emplacement | **validé** |
+| D27 | Proxy des téléchargements (entreprise) : WinHTTP au lieu de ureq. Modes « Paramètres de Windows » (défaut : adresse fixe, script PAC, WPAD), « manuel » (http://hôte:port) ou « aucun ». Authentification au proxy par la session Windows (Kerberos / NTLM) ou identifiant + mot de passe (Basic, NTLM, Negotiate), mot de passe chiffré DPAPI dans config.json. Certificats vérifiés par le magasin Windows (proxys d'inspection TLS acceptés). Bouton « Tester la connexion » ; le téléchargement utilise les réglages affichés, pour pouvoir télécharger avant le premier enregistrement. SOCKS non pris en charge | **validé** |
 
 ## 13. Points ouverts
 - Tests manuels à faire par Jeremy : `spike/input-test` en mode `manual` dans VS Code, navigateur, Teams, Windows Terminal, Office et un terminal administrateur ; mode `hook` pour le double Ctrl physique.

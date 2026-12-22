@@ -25,11 +25,13 @@ pub struct Settings {
     pub ModelsDir: Option<String>,
     /// "auto" (mini-bench, D18), "cpu" ou "gpu:<n>"
     pub Acceleration: String,
+    /// proxy des téléchargements (D27)
+    pub Proxy: crate::net::ProxySettings,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { Model: "small".into(), PartialText: true, MicName: None, HangoverMs: 700, Shortcut: Shortcut::DoubleCtrl, NewLineShift: false, ModelsDir: None, Acceleration: "auto".into() }
+        Self { Model: "small".into(), PartialText: true, MicName: None, HangoverMs: 700, Shortcut: Shortcut::DoubleCtrl, NewLineShift: false, ModelsDir: None, Acceleration: "auto".into(), Proxy: Default::default() }
     }
 }
 
@@ -132,6 +134,7 @@ mod tests {
     fn PartialJsonUsesDefaults() {
         let S: Settings = serde_json::from_str(r#"{"model":"base","hangoverMs":5000}"#).unwrap();
         assert_eq!(S.Model, "base");
+        assert_eq!(S.Proxy.Mode, crate::net::ProxyMode::System);
         assert!(S.PartialText);
         let mut S = S;
         S.Validate();
@@ -145,8 +148,10 @@ mod tests {
     }
     #[test]
     fn RoundTrip() {
-        let S = Settings { MicName: Some("Micro (USB)".into()), Shortcut: Shortcut::CtrlAltSpace, ..Default::default() };
+        let Proxy = crate::net::ProxySettings { Mode: crate::net::ProxyMode::Manual, Url: "proxy:3128".into(), ..Default::default() };
+        let S = Settings { MicName: Some("Micro (USB)".into()), Shortcut: Shortcut::CtrlAltSpace, Proxy, ..Default::default() };
         let J = serde_json::to_string(&S).unwrap();
+        assert!(J.contains("\"proxy\":{\"mode\":\"manual\",\"url\":\"proxy:3128\""), "{J}");
         assert!(J.contains("\"shortcut\":\"ctrlAltSpace\""), "{J}");
         assert_eq!(serde_json::from_str::<Settings>(&J).unwrap(), S);
     }

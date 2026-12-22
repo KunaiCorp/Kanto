@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Fenêtre de réglages (§ 8) : modèle, texte en cours, micro, pause de fin, raccourci, « à la ligne »,
-// téléchargement des modèles avec progression
+// téléchargement des modèles avec progression, proxy des téléchargements (D27)
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
@@ -9,7 +9,11 @@ type Shortcut = 'doubleCtrl' | 'ctrlAltSpace'
 interface SettingsData {
   model: string; partialText: boolean; micName: string | null; hangoverMs: number
   shortcut: Shortcut; newLineShift: boolean; modelsDir: string | null; acceleration: string
+  proxy: ProxySettings
 }
+type ProxyMode = 'system' | 'none' | 'manual'
+// password : chiffré DPAPI côté app, jamais modifié ici (voir ProxyPassword)
+interface ProxySettings { mode: ProxyMode; url: string; user: string; password: string }
 interface ModelStatus { key: string; label: string; note: string; size: number; installed: boolean; selectable: boolean }
 interface ModelsView { dir: string; models: ModelStatus[]; missing: string[]; downloading: string[] }
 interface DownloadEvent { key: string; done: number; total: number; phase: 'progress' | 'done' | 'error' | 'cancelled'; message: string | null }
@@ -32,6 +36,11 @@ const Saving = ref(false)
 const Accel = ref<AccelView | null>(null)
 const BenchLabel = ref<string | null>(null)
 const HudReset = ref(false)
+// mot de passe du proxy : null = inchangé, '' = effacé, sinon nouveau (envoyé en clair à l'app, qui le chiffre)
+const ProxyPassword = ref<string | null>(null)
+const ProxyTest = ref<{ Kind: 'ok' | 'err' | 'run'; Text: string } | null>(null)
+const SystemProxy = ref('')
+const HasSavedPassword = computed(() => !!Saved.value?.proxy.password && ProxyPassword.value === null)
 const Listeners: UnlistenFn[] = []
 
 const VadKey = 'silero-v5.1.2'
@@ -40,7 +49,7 @@ const PartialKey = 'base'
 const Selectable = computed(() => Models.value?.models.filter(M => M.selectable) ?? [])
 const Vad = computed(() => Models.value?.models.find(M => M.key === VadKey))
 const ByKey = (K: string) => Models.value?.models.find(M => M.key === K)
-const Dirty = computed(() => JSON.stringify(Draft.value) !== JSON.stringify(Saved.value))
+const Dirty = computed(() => JSON.stringify(Draft.value) !== JSON.stringify(Saved.value) || ProxyPassword.value !== null)
 // modèles requis par le brouillon et absents
 const DraftMissing = computed(() => {
   if (!Draft.value) return []
@@ -68,6 +77,13 @@ const BestMs = computed(() => Math.min(...(Accel.value?.bench?.entries ?? []).ma
 const TooSlow = computed(() => !!Accel.value?.bench && BestMs.value > 0.4 * Accel.value.bench.audioMs)
 async function RefreshAccel() { Accel.value = await invoke<AccelView>('get_acceleration') }
 async function RunBench() { BenchLabel.value = '…'; await invoke('run_bench'); await RefreshAccel() }
+async function TestProxy() {
+  if (!Draft.value) return
+  ProxyTest.value = { Kind: 'run', Text: 'Test en cours…' }
+  try { ProxyTest.value = { Kind: 'ok', Text: await invoke<string>('test_proxy', { proxy: Draft.value.proxy, proxyPassword: ProxyPassword.value }) } }
+  catch (E) { ProxyTest.value = { Kind: 'err', Text: String(E) } }
+}
+function ClearPassword() { ProxyPassword.value = '' }
 async function ResetHud() { await invoke('reset_hud_positions'); HudReset.value = true; window.setTimeout(() => { HudReset.value = false }, 2500) }
 
 function Mo(Bytes: number) {
@@ -87,7 +103,7 @@ async function Refresh() {
 async function Download(K: string) {
   delete Errors.value[K]
   Progress.value[K] = { Done: 0, Total: ByKey(K)?.size ?? 0 }
-  try { await invoke('download_model', { key: K }) } catch (E) { Errors.value[K] = String(E); delete Progress.value[K] }
+  try { await invoke('download_model', { key: K, proxy: Draft.value?.proxy, proxyPassword: ProxyPassword.value }) } catch (E) { Errors.value[K] = String(E); delete Progress.value[K] }
 }
 async function DownloadMissing() { for (const K of DraftMissing.value) if (!IsDownloading(K)) await Download(K) }
 async function Cancel(K: string) { await invoke('cancel_download', { key: K }) }
@@ -99,8 +115,11 @@ async function Save() {
   if (!Draft.value) return
   Saving.value = true
   try {
-    const Reloaded = await invoke<boolean>('save_settings', { settings: Draft.value })
-    Saved.value = JSON.parse(JSON.stringify(Draft.value))
+    const Reloaded = await invoke<boolean>('save_settings', { settings: Draft.value, proxyPassword: ProxyPassword.value })
+    // relecture : le mot de passe chiffré n'est connu que de l'app
+    Saved.value = await invoke<SettingsData>('get_settings')
+    Draft.value = JSON.parse(JSON.stringify(Saved.value))
+    ProxyPassword.value = null
     await RefreshAccel()
     Message.value = { Kind: 'ok', Text: Reloaded ? 'Réglages enregistrés, modèles rechargés.' : 'Réglages enregistrés.' }
   } catch (E) {
@@ -110,7 +129,7 @@ async function Save() {
     window.setTimeout(() => { Message.value = null }, 4000)
   }
 }
-function Revert() { Draft.value = JSON.parse(JSON.stringify(Saved.value)) }
+function Revert() { Draft.value = JSON.parse(JSON.stringify(Saved.value)); ProxyPassword.value = null; ProxyTest.value = null }
 
 onMounted(async () => {
   Saved.value = await invoke<SettingsData>('get_settings')
@@ -119,6 +138,7 @@ onMounted(async () => {
   Mics.value = await invoke<string[]>('list_mics')
   await Refresh()
   await RefreshAccel()
+  SystemProxy.value = await invoke<string>('system_proxy')
   if (Accel.value?.running) BenchLabel.value = '…'
   Listeners.push(await listen<{ phase: 'running' | 'done'; label: string | null }>('bench', async (Ev) => {
     if (Ev.payload.phase === 'running') { BenchLabel.value = Ev.payload.label; if (Accel.value) Accel.value.running = true; return }
@@ -265,6 +285,40 @@ onUnmounted(() => Listeners.forEach(U => U()))
       </div>
     </section>
 
+    <h2>Réseau</h2>
+    <section class="card">
+      <div class="row">
+        <div class="rtext"><b>Proxy des téléchargements</b>
+          <span>Sert uniquement à télécharger les modèles ; la dictée ne se connecte jamais à Internet.</span></div>
+        <select v-model="Draft.proxy.mode" aria-label="Proxy des téléchargements" @change="ProxyTest = null">
+          <option value="system">Paramètres de Windows</option>
+          <option value="manual">Proxy manuel</option>
+          <option value="none">Aucun (connexion directe)</option>
+        </select>
+      </div>
+      <div class="row" v-if="Draft.proxy.mode === 'system'">
+        <div class="rtext"><span>{{ SystemProxy }}. Script PAC et détection automatique pris en charge ; authentification avec votre session Windows (Kerberos, NTLM).</span></div>
+      </div>
+      <div class="row" v-if="Draft.proxy.mode === 'manual'">
+        <div class="rtext"><b>Adresse</b><span>Proxy HTTP, port 8080 si absent.</span></div>
+        <input type="text" class="field" v-model.trim="Draft.proxy.url" placeholder="http://proxy.entreprise.local:8080" spellcheck="false" aria-label="Adresse du proxy" />
+      </div>
+      <div class="row col" v-if="Draft.proxy.mode !== 'none'">
+        <div class="rtext"><b>Identifiants du proxy <output>facultatif</output></b>
+          <span>Vides : votre session Windows est utilisée. Le mot de passe est chiffré pour votre compte Windows (DPAPI).</span></div>
+        <div class="creds">
+          <input type="text" class="field" v-model.trim="Draft.proxy.user" placeholder="Identifiant (DOMAINE\nom ou nom)" spellcheck="false" autocomplete="off" aria-label="Identifiant du proxy" />
+          <input type="password" class="field" :value="ProxyPassword ?? ''" @input="ProxyPassword = ($event.target as HTMLInputElement).value"
+            :placeholder="HasSavedPassword ? '•••••••• (enregistré)' : 'Mot de passe'" autocomplete="new-password" aria-label="Mot de passe du proxy" />
+          <button v-if="HasSavedPassword" type="button" class="link" @click="ClearPassword">Effacer</button>
+        </div>
+      </div>
+      <div class="row">
+        <div class="rtext"><span :class="{ err: ProxyTest?.Kind === 'err', ok: ProxyTest?.Kind === 'ok' }">{{ ProxyTest?.Text ?? 'Vérifie l’accès au serveur des modèles (Hugging Face) avec ces réglages, sans les enregistrer.' }}</span></div>
+        <button type="button" class="secondary" :disabled="ProxyTest?.Kind === 'run'" @click="TestProxy">Tester la connexion</button>
+      </div>
+    </section>
+
     <h2>Stockage</h2>
     <section class="card">
       <div class="row">
@@ -300,6 +354,11 @@ h2 { font-size: 14px; font-weight: 600; margin: 22px 0 8px; }
 .rtext output { font-weight: 400; color: var(--ink2); margin-left: 6px; font-variant-numeric: tabular-nums; }
 .path { font-family: "Cascadia Mono", Consolas, monospace; font-size: 12px !important; overflow-wrap: anywhere; user-select: text; }
 .err { color: var(--err) !important; }
+.rtext .ok { color: var(--ok); }
+.field { font: inherit; font-size: 13px; padding: 5px 8px; border-radius: 4px; border: 1px solid var(--stroke2); background: var(--card); color: var(--ink); width: 260px; box-sizing: border-box; }
+.field:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.creds { display: flex; gap: 8px; align-items: center; }
+.creds .field { flex: 1; width: auto; min-width: 0; }
 
 .banner { display: flex; align-items: center; gap: 16px; padding: 14px 16px; border-radius: 8px; background: var(--accentSoft); border: 1px solid var(--stroke); }
 .banner div { flex: 1; display: flex; flex-direction: column; gap: 2px; }

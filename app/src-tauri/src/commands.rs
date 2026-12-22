@@ -53,11 +53,15 @@ pub fn get_models() -> ModelsView {
 }
 
 /// Enregistre ; recharge le moteur seulement si un paramètre du moteur a changé. Renvoie true si rechargé.
+/// `proxy_password` : None = mot de passe enregistré inchangé, Some("") = effacé, Some(x) = nouveau (chiffré DPAPI)
 #[tauri::command]
-pub fn save_settings(App: AppHandle, settings: Settings) -> Result<bool, String> {
+pub fn save_settings(App: AppHandle, settings: Settings, proxy_password: Option<String>) -> Result<bool, String> {
     let mut New = settings;
     New.Validate();
     let Old = crate::CurrentSettings();
+    // le chiffré ne vient jamais de l'interface
+    New.Proxy.Password = match proxy_password { None => Old.Proxy.Password.clone(), Some(P) => kanto_core::net::Protect(&P)? };
+    if New.Proxy.Mode == kanto_core::net::ProxyMode::Manual { kanto_core::net::ParseManual(&New.Proxy.Url).map_err(|e| format!("Proxy : {e}"))?; }
     if New.Shortcut != Old.Shortcut {
         kanto_core::hotkey::SetShortcut(New.Shortcut)?;
     }
@@ -69,8 +73,9 @@ pub fn save_settings(App: AppHandle, settings: Settings) -> Result<bool, String>
     Ok(Reload)
 }
 
+/// `proxy` : réglages proxy affichés (brouillon), pour pouvoir télécharger avant le premier enregistrement
 #[tauri::command]
-pub fn download_model(App: AppHandle, key: String) -> Result<(), String> {
+pub fn download_model(App: AppHandle, key: String, proxy: Option<kanto_core::net::ProxySettings>, proxy_password: Option<String>) -> Result<(), String> {
     models::Find(&key).ok_or("modèle inconnu")?;
     let Cancel = Arc::new(AtomicBool::new(false));
     {
@@ -80,11 +85,12 @@ pub fn download_model(App: AppHandle, key: String) -> Result<(), String> {
         M.insert(key.clone(), Cancel.clone());
     }
     let Dir = crate::CurrentSettings().ModelsDir();
+    let Proxy = EffectiveProxy(proxy, proxy_password)?;
     std::thread::spawn(move || {
         let Emit = |Done, Total, Phase, Message: Option<String>| {
             let _ = App.emit_to("settings", "download", DownloadEvent { Key: key.clone(), Done, Total, Phase, Message });
         };
-        let R = models::Download(&Dir, &key, &Cancel, |D, T| Emit(D, T, "progress", None));
+        let R = models::Download(&Dir, &key, &Proxy, &Cancel, |D, T| Emit(D, T, "progress", None));
         DOWNLOADS.lock().unwrap().as_mut().map(|m| m.remove(&key));
         match R {
             Ok(()) => {
@@ -121,6 +127,28 @@ pub fn open_models_dir() -> Result<(), String> {
     std::fs::create_dir_all(&Dir).map_err(|e| e.to_string())?;
     std::process::Command::new("explorer.exe").arg(&Dir).spawn().map_err(|e| e.to_string())?;
     Ok(())
+}
+
+// ---------- réseau (D27) ----------
+
+/// Teste les réglages proxy du brouillon (sans les enregistrer) ; mot de passe comme pour save_settings
+#[tauri::command(async)]
+pub fn test_proxy(proxy: kanto_core::net::ProxySettings, proxy_password: Option<String>) -> Result<String, String> {
+    kanto_core::net::Test(&EffectiveProxy(Some(proxy), proxy_password)?)
+}
+
+/// Réglages proxy du brouillon (ou enregistrés) ; mot de passe : None = celui enregistré
+fn EffectiveProxy(Proxy: Option<kanto_core::net::ProxySettings>, Password: Option<String>) -> Result<kanto_core::net::ProxySettings, String> {
+    let Saved = crate::CurrentSettings().Proxy;
+    let mut P = Proxy.unwrap_or_else(|| Saved.clone());
+    P.Password = match Password { None => Saved.Password, Some(X) => kanto_core::net::Protect(&X)? };
+    Ok(P)
+}
+
+/// Résumé des paramètres proxy de Windows (mode « système »)
+#[tauri::command(async)]
+pub fn system_proxy() -> String {
+    kanto_core::net::DescribeSystem()
 }
 
 // ---------- HUD (D16) ----------
