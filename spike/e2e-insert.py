@@ -1,5 +1,5 @@
 # Test de bout en bout : pipeline --insert-class vers la fenêtre de test d'input-test, puis relecture du texte reçu
-import ctypes, json, subprocess, sys, time
+import ctypes, json, os, subprocess, sys, time
 from ctypes import wintypes
 
 Root = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
