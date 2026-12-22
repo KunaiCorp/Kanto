@@ -83,7 +83,8 @@ $MsiConf = @{ bundle = @{
     licenseFile = (Join-Path $Root 'LICENSE').Replace('\', '/')
     resources   = $Resources
     targets     = @('msi')
-    windows     = @{ wix = @{ language = 'fr-FR' } }
+    # modèle adapté : installation par utilisateur, sans administrateur (D29)
+    windows     = @{ wix = @{ language = 'fr-FR'; template = (Join-Path $Root 'app\src-tauri\wix\main.wxs').Replace('\', '/') } }
 } }
 $MsiConfPath = Join-Path $TargetDir 'msi.conf.json'
 [IO.File]::WriteAllText($MsiConfPath, ($MsiConf | ConvertTo-Json -Depth 6))

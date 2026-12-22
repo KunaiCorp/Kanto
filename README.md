@@ -25,7 +25,7 @@ Prérequis : Windows 10 ou 11 64 bits et le runtime WebView2 (inclus dans Window
 
 Depuis la page *Releases*, au choix :
 
-- **Installateur** : exécuter `Kanto-<version>-setup.msi` (droits administrateur requis).
+- **Installateur** : exécuter `Kanto-<version>-setup.msi` (installation pour l'utilisateur courant dans `%LOCALAPPDATA%\Programs\Kanto`, sans droits administrateur).
 - **Portable** : décompresser `Kanto-<version>.zip` et lancer `kanto.exe`.
 
 Au premier lancement, télécharger un modèle depuis les réglages.

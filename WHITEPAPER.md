@@ -1,6 +1,6 @@
 # Kanto : whitepaper de développement
 
-> Document vivant. Statut : **D1 à D28 validés ; MVP fonctionnel, version portable (`core/` + `app/`)** (21/12/2026).
+> Document vivant. Statut : **D1 à D29 validés ; MVP fonctionnel, version portable (`core/` + `app/`)** (21/12/2026).
 
 ## 1. Vision et périmètre
 
@@ -222,6 +222,7 @@ Comportements :
 | D26 | Nom du produit : **Kanto** (« chanter » en espéranto), ex-Whisper_soft. Renommés : exe `kanto.exe`, crates `kanto-core` / `kanto_core`, variables `KANTO_*`, identifiant `fr.chomaz.kanto`, dossiers `%APPDATA%\Kanto` et `%LOCALAPPDATA%\Kanto` (déplacés depuis `Whisper_soft` au premier lancement). Dossier du dépôt : `C:\dev\Kanto` (renommé le 22/12/2026, ex-`C:\dev\Whisper_soft`). Conservés : mentions de l'ancien nom dans le spike et la maquette v1. Les scripts de test calculent la racine du dépôt depuis leur emplacement | **validé** |
 | D27 | Proxy des téléchargements (entreprise) : WinHTTP au lieu de ureq. Modes « Paramètres de Windows » (défaut : adresse fixe, script PAC, WPAD), « manuel » (http://hôte:port) ou « aucun ». Authentification au proxy par la session Windows (Kerberos / NTLM) ou identifiant + mot de passe (Basic, NTLM, Negotiate), mot de passe chiffré DPAPI dans config.json. Certificats vérifiés par le magasin Windows (proxys d'inspection TLS acceptés). Bouton « Tester la connexion » ; le téléchargement utilise les réglages affichés, pour pouvoir télécharger avant le premier enregistrement. SOCKS non pris en charge | **validé** |
 | D28 | Logo : K massif traversé par une onde (la voix), blanc sur tuile corail `#d9480f`. Source unique : `tools/make-icons.py` (SVG dans `app/assets`, `icon.ico` 16 à 256 px avec une variante simplifiée jusqu'à 32 px, masque de la zone de notification). Près de l'horloge : logo en une couleur, gris au repos, gris atténué au chargement, bleu à l'écoute, rouge en erreur. L'interface garde le bleu de Windows | **validé** |
+| D29 | Installateur MSI par utilisateur : `%LOCALAPPDATA%\Programs\Kanto`, sans droits administrateur. Modèle WiX de Tauri adapté dans `app/src-tauri/wix/main.wxs` (celui d'origine impose Program Files). Une ancienne installation machine n'est pas retirée automatiquement : la désinstaller d'abord | **validé** |
 
 ## 13. Points ouverts
 - Tests manuels à faire par Jeremy : `spike/input-test` en mode `manual` dans VS Code, navigateur, Teams, Windows Terminal, Office et un terminal administrateur ; mode `hook` pour le double Ctrl physique.
