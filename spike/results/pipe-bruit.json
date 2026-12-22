@@ -1,7 +1,0 @@
-{
- "source": "fichier audio/bruit.wav (12.0 s, ×1)", "model": "small", "partial": "base", "threads": 8, "gpu": false, "hangover_ms": 700,
- "vad_us_avg": 452, "partials_aborted": 0,
- "document": "",
- "segments": [
- ]
-}

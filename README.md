@@ -61,10 +61,8 @@ Les spécifications et les décisions de conception (les repères « D… ») so
 |---|---|
 | `core/` | Crate Rust `kanto_core` : audio (WASAPI), VAD Silero en flux, whisper.cpp (FFI bindgen, D22), commandes vocales, insertion, double Ctrl. Indépendant de l'UI, testé avec `cargo test -p kanto-core` |
 | `app/` | App Tauri 2 : `src/` = HUD Vue 3 + TypeScript, `src-tauri/` = zone de notification, fenêtre HUD non activante, branchement sur `kanto_core` |
-| `spike/` | Mesures et prototypes jetables (bench, insertion, pipeline) : voir `spike/README.md` |
-| `mockups/` | Maquettes HTML (HUD) |
-| `tools/` | Icônes, version portable, tests de bout en bout |
-| `.tools/` | Non versionné : whisper.cpp v1.9.6 compilé (CPU + Vulkan), CMake, libclang, en-têtes Vulkan (voir `spike/README.md`) |
+| `tools/` | Préparation du build, icônes, version portable, tests de bout en bout |
+| `.tools/` | Non versionné : whisper.cpp v1.9.6 compilé (CPU + Vulkan), CMake, libclang, en-têtes Vulkan |
 
 ### Prérequis (poste de dev)
 
@@ -92,7 +90,7 @@ npx tauri build --no-bundle   # exécutable : target/release/kanto.exe (+ DLL wh
 
 ```bash
 cargo test -p kanto-core --release            # commandes, filtre, répétitions, double Ctrl
-python tools/e2e-app.py spike/audio/commandes.wav     # app complète sur un WAV, insertion dans une fenêtre de test
+python tools/e2e-app.py tools/audio/commandes.wav     # app complète sur un WAV (fenêtre de test : cargo build --release dans tools/input-test)
 SCRATCH=<dossier> node tools/e2e-settings.mjs         # réglages dans l'app réelle (CDP WebView2) : 1er lancement, téléchargement, enregistrement
 cargo run -p kanto-core --release --example shortcuts                 # double Ctrl / Ctrl+Alt+Espace
 cargo run -p kanto-core --release --example download -- <dossier> base  # téléchargeur seul

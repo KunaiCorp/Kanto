@@ -3,11 +3,6 @@ target/
 node_modules/
 app/dist/
 app/src-tauri/gen/
-spike/bin/
-spike/models/
-spike/input-test/target/
-spike/pipeline/target/
-spike/audio/*.txt
 tauri-build.log
 *.key
 *.pem
@@ -15,3 +10,6 @@ tauri-build.log
 /target-test/
 /dist/
 /target-dist/
+# restes locaux de l'ancien spike (retiré du dépôt)
+spike/
+tools/input-test/target/

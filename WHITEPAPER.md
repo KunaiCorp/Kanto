@@ -62,7 +62,7 @@ Risque connu : Whisper « hallucine » sur du silence ou du bruit (« Sous-titre
 | GPU | Intel UHD Graphics (iGPU), pas de GPU NVIDIA |
 | RAM | 32 Go |
 
-### 3.2 Mesures du spike (détail et reproduction : [`spike/README.md`](spike/README.md))
+### 3.2 Mesures du spike (détail et reproduction : `spike/README.md`, dans l'historique Git, tag `v0.3.0`)
 
 Phrases de 4 à 6,4 s (voix de synthèse française), modèle déjà chargé, CPU 8 threads :
 
@@ -80,7 +80,7 @@ Constats :
 - Silero VAD supprime l'hallucination « [Musique] » produite sur 12 s de bruit, et découpe correctement 5 phrases séparées de 1,2 s.
 - Latence perçue estimée sur ce poste : fin de parole + 0,7 s (silence VAD) + 1,3 s (small) ≈ **2 s** avant insertion. À confirmer avec la voix réelle au micro.
 
-### 3.3 Pipeline en processus (spike phase 2, détail : [`spike/README.md`](spike/README.md#phase-2--pipeline-en-processus-pipeline))
+### 3.3 Pipeline en processus (spike phase 2, détail : `spike/README.md`, dans l'historique Git)
 
 Mesuré de bout en bout sur fichier rejoué en temps réel (voix de synthèse) : **1,8 s entre la fin de parole et le texte inséré** (700 ms de silence + 1,1 s d'inférence small) ; partiels base à 250–370 ms (+40 ms sur le final) ; VAD 0,46 ms par trame de 32 ms ; insertion de bout en bout identique au texte produit, commandes comprises.
 
@@ -104,7 +104,7 @@ Charte : Windows 11 natif (Fluent) : Segoe UI Variable, surfaces Mica/flyout, ra
 
 États à représenter : repos (écoute coupée), écoute, parole détectée (niveau micro + texte partiel), transcription, inséré, fenêtre administrateur (Ctrl+V), erreur (micro absent).
 
-Maquette cliquable : [`mockups/hud-v1.html`](mockups/hud-v1.html) (démo scriptée, aucune transcription réelle). Trois directions :
+Maquette cliquable (`mockups/hud-v1.html`, dans l'historique Git) (démo scriptée, aucune transcription réelle). Trois directions :
 
 | Direction | Principe | Au repos |
 |---|---|---|
@@ -227,8 +227,8 @@ Comportements :
 | D31 | Son au début de l'écoute (`sound/on.mp3`, volume réglable, 0 = muet). Le micro l'entend et Parakeet le transcrivait « Yeah » : les premières ~0,9 s (partie audible + 250 ms) sont ignorées. Pas de son de fin | **validé** |
 
 ## 13. Points ouverts
-- Tests manuels à faire par Jeremy : `spike/input-test` en mode `manual` dans VS Code, navigateur, Teams, Windows Terminal, Office et un terminal administrateur ; mode `hook` pour le double Ctrl physique.
-- Test à la voix réelle : `spike/pipeline` en `--mic` puis `--mic --insert` (latence, erreurs, bruit de clavier, commandes).
+- Tests manuels à faire par Jeremy : `tools/input-test` en mode `manual` dans VS Code, navigateur, Teams, Windows Terminal, Office et un terminal administrateur ; mode `hook` pour le double Ctrl physique.
+- Test à la voix réelle : l'application (latence, erreurs, bruit de clavier, commandes).
 - Blocs restants : § 4 capture audio, § 8 configuration, § 9 sécurité, § 10 packaging.
 
 ## 14. Risques acceptés

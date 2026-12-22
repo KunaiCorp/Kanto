@@ -59,7 +59,7 @@ $Options = @(
     '-DWHISPER_BUILD_TESTS=OFF', '-DWHISPER_BUILD_EXAMPLES=OFF', '-DWHISPER_SDL2=OFF'
 )
 
-# Vulkan : SDK officiel (VULKAN_SDK), sinon montage sans administrateur dans .tools\vk (spike\README.md)
+# Vulkan : SDK officiel (VULKAN_SDK), sinon montage sans administrateur dans .tools\vk (glslc, en-têtes et vulkan-1.lib)
 $LocalVk = Join-Path $Tools 'vk'
 if ($NoVulkan) {
     $Options += '-DGGML_VULKAN=OFF'

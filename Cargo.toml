@@ -1,8 +1,8 @@
 [workspace]
 resolver = "2"
 members = ["core", "app/src-tauri"]
-# spikes : crates autonomes (leur propre dossier target)
-exclude = ["spike/input-test", "spike/pipeline"]
+# fenêtre cible des tests de bout en bout : crate autonome (son propre dossier target)
+exclude = ["tools/input-test"]
 
 [profile.release]
 debug = false

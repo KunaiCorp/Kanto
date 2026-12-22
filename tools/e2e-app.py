@@ -6,7 +6,7 @@ from ctypes import wintypes
 
 Root = os.path.dirname(os.path.dirname(os.path.abspath(__file__))).replace('\\', '/')  # racine du dépôt, quel que soit le nom du dossier
 Exe = os.environ.get('WS_EXE', f'{Root}/target/release/kanto.exe')
-Wav = sys.argv[1] if len(sys.argv) > 1 else f'{Root}/spike/audio/commandes.wav'
+Wav = sys.argv[1] if len(sys.argv) > 1 else f'{Root}/tools/audio/commandes.wav'
 Shots = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.environ.get('TMPDIR', '.'), 'ws-e2e')
 Expected = sys.argv[3] if len(sys.argv) > 3 else None
 os.makedirs(Shots, exist_ok=True)
@@ -28,7 +28,7 @@ def Shot(Name):
           f"$Bmp.Save('{Shots}/{Name}.png');")
     subprocess.Popen(['powershell.exe', '-NoProfile', '-Command', Ps])
 
-Target = subprocess.Popen([f'{Root}/spike/input-test/target/release/input-test.exe', 'target'])
+Target = subprocess.Popen([f'{Root}/tools/input-test/target/release/input-test.exe', 'target'])
 Hwnd = None
 for _ in range(100):
     Hwnd = U.FindWindowW('WsSpikeTarget', None)
@@ -41,7 +41,7 @@ time.sleep(0.3)
 print('cible au premier plan :', U.GetForegroundWindow() == Hwnd)
 
 # réglages et modèles isolés : ne touche ni la config ni les modèles de l'utilisateur
-Env = dict(os.environ, APPDATA=os.path.join(Shots, 'appdata'), KANTO_MODELS=f'{Root}/spike/models', KANTO_FILE=Wav, KANTO_INSERT_CLASS='WsSpikeTarget', KANTO_AUTOSTART='1', KANTO_EXIT_IDLE='1',
+Env = dict(os.environ, APPDATA=os.path.join(Shots, 'appdata'), KANTO_MODELS=os.environ.get('KANTO_MODELS', os.path.join(os.environ['LOCALAPPDATA'], 'Kanto', 'models')), KANTO_FILE=Wav, KANTO_INSERT_CLASS='WsSpikeTarget', KANTO_AUTOSTART='1', KANTO_EXIT_IDLE='1',
            KANTO_NO_BENCH='1', KANTO_MULTI_INSTANCE='1',
            KANTO_JOURNAL=os.path.join(Shots, 'journal.log'))
 T0 = time.time()
