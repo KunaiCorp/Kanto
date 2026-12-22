@@ -68,6 +68,8 @@ Données : réglages dans %APPDATA%\Kanto, modèles dans %LOCALAPPDATA%\Kanto\mo
 
 # licence et mentions des composants tiers, à distribuer avec les binaires
 Copy-Item (Join-Path $Root 'LICENSE'), (Join-Path $Root 'THIRD-PARTY-NOTICES.md') $Dist
+& node (Join-Path $Root 'tools\make-licenses.mjs') (Join-Path $Dist 'THIRD-PARTY-LICENSES.txt')
+if ($LASTEXITCODE -ne 0) { throw "échec de la collecte des licences ($LASTEXITCODE)" }
 
 $Zip = Join-Path $Root "dist\Kanto-$Version.zip"
 if (Test-Path $Zip) { Remove-Item $Zip -Force }

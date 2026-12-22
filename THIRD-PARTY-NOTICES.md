@@ -9,7 +9,7 @@ Ces composants restent soumis à leur propre licence, et non à la licence de Ka
 | [Modèles Whisper (OpenAI)](https://github.com/openai/whisper) | MIT | Téléchargés par l'application |
 | [Parakeet TDT 0.6B v3 (NVIDIA)](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), converti au format [ggml](https://huggingface.co/ggml-org/parakeet-GGUF) | CC-BY-4.0 | Modèle téléchargé par l'application |
 | Runtimes Microsoft Visual C++ et OpenMP | Redistribuables Microsoft | DLL de la version portable |
-| Crates Rust et paquets npm (Tauri, Vue…) | Principalement MIT ou Apache-2.0, quelques crates MPL-2.0 | Liste dans `Cargo.lock` et `app/package-lock.json` |
+| Crates Rust et paquets npm (Tauri, Vue, Symphonia…) | Principalement MIT ou Apache-2.0, quelques crates MPL-2.0 | Textes dans `THIRD-PARTY-LICENSES.txt`, généré et livré avec les binaires |
 
 ## whisper.cpp et ggml
 

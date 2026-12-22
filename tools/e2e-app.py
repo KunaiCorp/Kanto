@@ -20,6 +20,8 @@ U.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintyp
 U.SendMessageW.restype = ctypes.c_ssize_t
 
 def Shot(Name):
+    # le bureau entier est capturé : seulement sur demande (KANTO_SHOTS=1)
+    if not os.environ.get('KANTO_SHOTS'): return
     # capture de tout l'écran principal (PowerShell, DPI aware)
     Ps = ("Add-Type -AssemblyName System.Windows.Forms,System.Drawing;"
           "Add-Type 'using System.Runtime.InteropServices;public class D{[DllImport(\"user32.dll\")]public static extern bool SetProcessDPIAware();}';[D]::SetProcessDPIAware()|Out-Null;"
@@ -44,6 +46,9 @@ print('cible au premier plan :', U.GetForegroundWindow() == Hwnd)
 Env = dict(os.environ, APPDATA=os.path.join(Shots, 'appdata'), KANTO_MODELS=os.environ.get('KANTO_MODELS', os.path.join(os.environ['LOCALAPPDATA'], 'Kanto', 'models')), KANTO_FILE=Wav, KANTO_INSERT_CLASS='WsSpikeTarget', KANTO_AUTOSTART='1', KANTO_EXIT_IDLE='1',
            KANTO_NO_BENCH='1', KANTO_MULTI_INSTANCE='1',
            KANTO_JOURNAL=os.path.join(Shots, 'journal.log'))
+# son coupé : quand il joue, le début de l'écoute est ignoré (D31)
+os.makedirs(os.path.join(Env['APPDATA'], 'Kanto'), exist_ok=True)
+open(os.path.join(Env['APPDATA'], 'Kanto', 'config.json'), 'w').write('{"soundVolume": 0}')
 T0 = time.time()
 App = subprocess.Popen([Exe], env=Env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace')
 Lost = 0
@@ -67,4 +72,4 @@ if Expected is not None:
     print('identique à l\'attendu :', Got == Expected.replace('\\n', '\n'))
 U.PostMessageW(Hwnd, 0x0010, 0, 0)
 time.sleep(0.3); Target.kill()
-print('captures :', Shots)
+if os.environ.get('KANTO_SHOTS'): print('captures :', Shots)
