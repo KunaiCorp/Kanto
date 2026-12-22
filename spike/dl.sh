@@ -1,5 +1,5 @@
 set -e
-cd /c/dev/Whisper_soft/spike
+cd "$(dirname "$0")"
 curl -sSL -o bin/whisper-bin-x64.zip https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip
 H=https://huggingface.co/ggerganov/whisper.cpp/resolve/main
 for M in tiny base small small-q5_1 medium-q5_0 large-v3-turbo-q5_0 large-v3-turbo-q8_0; do

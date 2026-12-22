@@ -2,7 +2,7 @@
 import ctypes, json, subprocess, sys, time
 from ctypes import wintypes
 
-Root = 'C:/dev/Whisper_soft/spike'
+Root = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 U = ctypes.windll.user32
 U.FindWindowW.restype = wintypes.HWND
 U.FindWindowExW.restype = wintypes.HWND

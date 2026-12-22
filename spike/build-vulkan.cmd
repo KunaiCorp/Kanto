@@ -1,6 +1,6 @@
 @echo off
 rem Build whisper.cpp avec le backend Vulkan (sans SDK Vulkan : en-têtes Khronos + loader et glslc conda-forge)
-set T=C:\dev\Whisper_soft\.tools
+set T=%~dp0..\.tools
 set CMAKE=%T%\cmake-4.5.2-windows-x86_64\bin\cmake.exe
 set PATH=%T%\vk\Library\bin;%PATH%
 "%CMAKE%" -S %T%\whisper.cpp -B %T%\build-vk -G "Visual Studio 17 2022" -A x64 ^
