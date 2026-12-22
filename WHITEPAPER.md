@@ -1,6 +1,6 @@
 # Kanto : whitepaper de développement
 
-> Document vivant. Statut : **D1 à D31 validés ; version 0.3.0 publiée (portable et MSI)** (22/12/2026).
+> Document vivant. Statut : **D1 à D31 validés ; version 0.3.1 publiée (portable et MSI)** (22/12/2026).
 
 ## 1. Vision et périmètre
 
@@ -34,7 +34,7 @@ Composants (D7–D11 validés) :
 | Gestion des modèles | Téléchargement, vérification, choix | Téléchargement HTTPS (Hugging Face `ggml-*`), SHA-256 vérifié, `%LOCALAPPDATA%\Kanto\models` | MVP |
 | Réglages | Langue, modèle, raccourci, seuils VAD | Fenêtre de réglages Tauri, JSON dans `%APPDATA%\Kanto` | MVP |
 
-État (0.3.0) : tous les composants ci-dessus sont en place, ainsi que le mini-bench (D18), la capsule déplaçable (D16), le proxy (D27), l'installeur (D29) et le son de début d'écoute (D31).
+État (0.3.1) : tous les composants ci-dessus sont en place, ainsi que le mini-bench (D18), la capsule déplaçable (D16), le proxy (D27), l'installeur (D29) et le son de début d'écoute (D31).
 
 Vérifications : `cargo test --release -p kanto -p kanto-core` (21 tests) ; `tools/e2e-app.py` (WAV à la place du micro : texte reçu par la fenêtre cible identique au document attendu, commandes comprises, focus conservé) ; `tools/e2e-settings.mjs` (premier lancement, téléchargement, enregistrement, moteur prêt).
 
@@ -189,7 +189,7 @@ Comportements :
 | Phase | Contenu |
 |---|---|
 | Spike, MVP | **faits** (code du spike dans l'historique Git) |
-| 0.3.0 | **publiée** : Parakeet v3, portable et MSI, réglages, commandes vocales fixes |
+| 0.3.x | **publiée** : Parakeet v3, portable et MSI, réglages, commandes vocales fixes |
 | v1 | Push-to-talk et bascule, commandes personnalisables, accélération GPU affinée |
 | v2 | Option de lancement élevé ou `uiAccess` (exe signé, Program Files) |
 
