@@ -105,6 +105,10 @@ Réglages › Réseau. Test local : `PROXY_AUTH=user:pass node tools/test-proxy.
 
 `python tools/make-icons.py` (Pillow + Edge) régénère les SVG, `icon.ico`, `icon.png` et le masque de la zone de notification.
 
+## Contribuer
+
+Les échanges autour du projet suivent le [code de conduite](CODE_OF_CONDUCT.md).
+
 ## Licence
 
 [PolyForm Noncommercial 1.0.0](LICENSE) : utilisation, modification et partage autorisés à des fins **non commerciales**. Tout usage commercial demande l'accord de l'auteur.
