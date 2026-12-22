@@ -79,7 +79,7 @@ $Resources = @{}
 Get-ChildItem $Dist -File | Where-Object { $_.Name -notin 'kanto.exe', 'LISEZMOI.txt' } |
     ForEach-Object { $Resources[$_.FullName.Replace('\', '/')] = $_.Name }
 $MsiConf = @{ bundle = @{
-    publisher   = 'Jeremy CHOMAZ'
+    publisher   = 'Kunai Technology'
     licenseFile = (Join-Path $Root 'LICENSE').Replace('\', '/')
     resources   = $Resources
     targets     = @('msi')
