@@ -16,7 +16,11 @@ Dictée vocale **100 % locale** (whisper.cpp) dans n'importe quelle fenêtre Win
 ## Prérequis (poste de dev)
 
 - Rust stable MSVC, Visual Studio 2022 Build Tools, Node.js.
-- `.tools/build-vk` (build whisper.cpp) et `.tools/libclang` : produits pendant le spike, recette dans `spike/README.md` § « Build Vulkan sans SDK ».
+- `.tools/build-dl` (build whisper.cpp utilisé par l'app, `tools/build-whisper-dist.cmd`) et `.tools/libclang` ; `.tools/build-vk` (build natif du spike, recette dans `spike/README.md` § « Build Vulkan sans SDK »).
+
+## Version portable (D24)
+
+`powershell -File tools/make-dist.ps1` → `dist/Whisper_soft/` et `dist/Whisper_soft-<version>.zip` (≈ 21 Mo, sans modèles). Copier le dossier suffit : runtimes Visual C++ inclus, Vulkan utilisé seulement si le pilote est présent.
 - Modèles : téléchargés par l'app (Réglages…) dans `%LOCALAPPDATA%\Whisper_soft\models`, ou dossier pointé par `WHISPER_SOFT_MODELS`. Réglages : `%APPDATA%\Whisper_soft\config.json`.
 
 ## Lancer

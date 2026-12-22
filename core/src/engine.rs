@@ -43,6 +43,7 @@ static NEVER: AtomicBool = AtomicBool::new(false);
 impl Engine {
     /// `Gpu` : indice du GPU (ordre de whisper.cpp : GPU dédiés et intégrés), None = processeur
     pub fn Load(Path: &str, Name: &str, Gpu: Option<i32>) -> Result<Self, String> {
+        EnsureBackends();
         let mut P = unsafe { whisper_context_default_params() };
         P.use_gpu = Gpu.is_some();
         P.gpu_device = Gpu.unwrap_or(0);
@@ -125,6 +126,7 @@ pub struct Vad {
 
 impl Vad {
     pub fn Load(Path: &str) -> Result<Self, String> {
+        EnsureBackends();
         let mut P = unsafe { whisper_vad_default_context_params() };
         P.n_threads = 1;
         P.use_gpu = false;
@@ -171,10 +173,27 @@ pub struct GpuInfo {
 /// un chargement de modèle concurrent d'une énumération Vulkan a bloqué l'app (mini-bench, spike D18)
 pub static GGML_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 static GPUS: std::sync::OnceLock<Vec<GpuInfo>> = std::sync::OnceLock::new();
+static BACKENDS: std::sync::Once = std::sync::Once::new();
+
+/// Charge les backends ggml placés à côté de l'exe (ggml-cpu-<variante>.dll, ggml-vulkan.dll) : la meilleure
+/// variante CPU pour ce processeur, et Vulkan seulement si le pilote est là (D24). Obligatoire avant tout usage.
+pub fn EnsureBackends() {
+    // dossier de ggml.dll (et non celui de l'exe : les exemples et tests cargo tournent ailleurs que leurs DLL)
+    BACKENDS.call_once(|| unsafe {
+        use windows_sys::Win32::System::LibraryLoader::{GetModuleFileNameW, GetModuleHandleW};
+        let Name: Vec<u16> = "ggml.dll\0".encode_utf16().collect();
+        let mut Buf = [0u16; 1024];
+        let N = GetModuleFileNameW(GetModuleHandleW(Name.as_ptr()), Buf.as_mut_ptr(), Buf.len() as u32) as usize;
+        let Dll = std::path::PathBuf::from(String::from_utf16_lossy(&Buf[..N]));
+        let Dir = Dll.parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or(".".into());
+        let C = std::ffi::CString::new(Dir).unwrap_or_default();
+        ggml_backend_load_all_from_path(C.as_ptr());
+    });
+}
 
 /// GPU vus par ggml, dans l'ordre utilisé par whisper.cpp pour gpu_device (énumérés une fois par processus)
 pub fn ListGpus() -> Vec<GpuInfo> {
-    GPUS.get_or_init(|| { let _G = GGML_LOCK.lock().unwrap(); EnumGpus() }).clone()
+    GPUS.get_or_init(|| { EnsureBackends(); let _G = GGML_LOCK.lock().unwrap(); EnumGpus() }).clone()
 }
 
 fn EnumGpus() -> Vec<GpuInfo> {

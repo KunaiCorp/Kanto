@@ -217,6 +217,8 @@ Comportements :
 | D21 | Commandes révisées : à la ligne, nouveau paragraphe, annule la phrase, fin de dictée ; tolérance d'édition ≤ 15 % | **validé** |
 | D22 | Liaison directe à whisper.cpp 1.9.6 (bindgen) au lieu de whisper-rs (1.8.3, pas de VAD en flux) | **validé** |
 | D23 | Garde-fous d'inférence : audio_ctx ≥ 384, max_tokens 10/s + 10, réduction des répétitions | **validé** |
+| D24 | Version portable : dossier autonome (`tools/make-dist.ps1` → `dist/Whisper_soft` + zip), backends ggml chargés à la demande (`GGML_BACKEND_DL`, variantes CPU SSE4.2 → AVX-512, Vulkan facultatif), runtimes VC++/OpenMP embarqués ; réglages et modèles restent dans AppData | **validé** |
+| D25 | Bloc-notes Windows 11 : collage d'office (la frappe VK_PACKET y arrive en points) ; liste `PASTE_CLASSES` | **validé** |
 
 ## 13. Points ouverts
 - Tests manuels à faire par Jeremy : `spike/input-test` en mode `manual` dans VS Code, navigateur, Teams, Windows Terminal, Office et un terminal administrateur ; mode `hook` pour le double Ctrl physique.

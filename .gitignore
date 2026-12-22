@@ -13,3 +13,5 @@ tauri-build.log
 *.pem
 *.pfx
 /target-test/
+/dist/
+/target-dist/
