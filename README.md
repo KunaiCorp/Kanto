@@ -35,6 +35,7 @@ Au premier lancement, télécharger un modèle depuis les réglages.
 | Base | 148 Mo | Rapide, plus d'erreurs |
 | Small | 488 Mo | Recommandé sans carte graphique dédiée |
 | Large v3 Turbo | 874 Mo | Le plus précis, lent sans carte graphique dédiée |
+| Parakeet v3 | 669 Mo | Expérimental : rapide sur processeur, langue détectée automatiquement |
 
 ## Utilisation
 

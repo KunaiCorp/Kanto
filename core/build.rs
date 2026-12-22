@@ -1,5 +1,5 @@
 #![allow(non_snake_case)]
-// Bindings de whisper.h (whisper.cpp v1.9.6, D22) + liaison de whisper.lib ; copie des DLL à côté des exécutables
+// Bindings de whisper.h et parakeet.h (whisper.cpp v1.9.6, D22) + liaison de whisper.lib ; copie des DLL à côté des exécutables
 use std::{env, fs, path::PathBuf};
 
 fn main() {
@@ -14,6 +14,7 @@ fn main() {
     }
     let Bindings = bindgen::Builder::default()
         .header(Src.join("include/whisper.h").to_string_lossy())
+        .header(Src.join("include/parakeet.h").to_string_lossy())
         // whisper.h inclut déjà ggml-backend.h (via ggml-cpu.h) : ne pas l'ajouter une 2e fois
         .clang_arg(format!("-I{}", Src.join("ggml/include").display()))
         .allowlist_function("whisper_.*")
@@ -22,6 +23,8 @@ fn main() {
         // build de distribution (GGML_BACKEND_DL) : backends CPU / Vulkan chargés à la demande
         .allowlist_function("ggml_backend_load_all_from_path")
         .allowlist_type("whisper_.*")
+        .allowlist_function("parakeet_.*")
+        .allowlist_type("parakeet_.*")
         .layout_tests(false)
         .generate()
         .expect("bindgen whisper.h");
@@ -30,6 +33,7 @@ fn main() {
 
     println!("cargo:rustc-link-search=native={}", Build.join("src/Release").display());
     println!("cargo:rustc-link-lib=dylib=whisper");
+    println!("cargo:rustc-link-lib=dylib=parakeet");
     println!("cargo:rustc-link-search=native={}", Build.join("ggml/src/Release").display());
     println!("cargo:rustc-link-lib=dylib=ggml");
     println!("cargo:rustc-link-lib=dylib=ggml-base");

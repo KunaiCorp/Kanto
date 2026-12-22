@@ -1,5 +1,5 @@
 // Catalogue des modèles, état d'installation et téléchargement vérifié (SHA-256)
-// Source : Hugging Face (ggerganov/whisper.cpp, ggml-org/whisper-vad) ; empreintes relevées le 21/12/2026
+// Source : Hugging Face (ggerganov/whisper.cpp, ggml-org/whisper-vad, ggml-org/parakeet-GGUF) ; empreintes relevées le 21/12/2026
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::fs;
@@ -35,6 +35,9 @@ pub const CATALOG: &[ModelInfo] = &[
     ModelInfo { Key: "large-v3-turbo-q8_0", Label: "Large v3 Turbo", Note: "Le plus précis ; lent sans carte graphique dédiée.", Size: 874_188_075,
         Url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q8_0.bin",
         Sha256: "317eb69c11673c9de1e1f0d459b253999804ec71ac4c23c17ecf5fbe24e259a1", Selectable: true },
+    ModelInfo { Key: "parakeet-tdt-0.6b-v3-q8_0", Label: "Parakeet v3", Note: "Expérimental : précis et rapide sur processeur ; langue détectée automatiquement.", Size: 668_757_119,
+        Url: "https://huggingface.co/ggml-org/parakeet-GGUF/resolve/main/ggml-parakeet-tdt-0.6b-v3-q8_0.bin",
+        Sha256: "4d64e9e96c2792186d072fde0034df0ad670cf680a2f53069052ead827fd600e", Selectable: true },
 ];
 
 pub fn Find(Key: &str) -> Option<&'static ModelInfo> {

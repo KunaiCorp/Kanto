@@ -1,4 +1,5 @@
-// Enveloppe minimale de whisper.cpp : chargement d'un modèle, transcription d'un segment, VAD Silero en flux
+// Enveloppe minimale de whisper.cpp : chargement d'un modèle (Whisper ou Parakeet), transcription d'un segment,
+// VAD Silero en flux
 use crate::ffi::*;
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -16,7 +17,10 @@ unsafe extern "C" fn LogCb(Level: ggml_log_level, Text: *const c_char, _U: *mut 
 }
 
 pub fn Quiet() {
-    unsafe { whisper_log_set(Some(LogCb), std::ptr::null_mut()) };
+    unsafe {
+        whisper_log_set(Some(LogCb), std::ptr::null_mut());
+        parakeet_log_set(Some(LogCb), std::ptr::null_mut());
+    }
 }
 
 pub struct Transcript {
@@ -25,8 +29,13 @@ pub struct Transcript {
     pub Ms: u128,
 }
 
+enum Model {
+    Whisper(*mut whisper_context),
+    Parakeet(*mut parakeet_context),
+}
+
 pub struct Engine {
-    Ctx: *mut whisper_context,
+    Ctx: Model,
     pub Name: String,
 }
 unsafe impl Send for Engine {}
@@ -44,15 +53,28 @@ impl Engine {
     /// `Gpu` : indice du GPU (ordre de whisper.cpp : GPU dédiés et intégrés), None = processeur
     pub fn Load(Path: &str, Name: &str, Gpu: Option<i32>) -> Result<Self, String> {
         EnsureBackends();
-        let mut P = unsafe { whisper_context_default_params() };
-        P.use_gpu = Gpu.is_some();
-        P.gpu_device = Gpu.unwrap_or(0);
         let C = CString::new(Path).unwrap();
         let T0 = Instant::now();
-        let Ctx = { let _G = GGML_LOCK.lock().unwrap(); unsafe { whisper_init_from_file_with_params(C.as_ptr(), P) } };
-        if Ctx.is_null() {
+        let Ctx = {
+            let _G = GGML_LOCK.lock().unwrap();
+            // le moteur se déduit du nom : ggml-parakeet-*.bin n'est pas un modèle Whisper
+            if Name.starts_with("parakeet") {
+                let mut P = unsafe { parakeet_context_default_params() };
+                P.use_gpu = Gpu.is_some();
+                P.gpu_device = Gpu.unwrap_or(0);
+                let X = unsafe { parakeet_init_from_file_with_params(C.as_ptr(), P) };
+                (!X.is_null()).then_some(Model::Parakeet(X))
+            } else {
+                let mut P = unsafe { whisper_context_default_params() };
+                P.use_gpu = Gpu.is_some();
+                P.gpu_device = Gpu.unwrap_or(0);
+                let X = unsafe { whisper_init_from_file_with_params(C.as_ptr(), P) };
+                (!X.is_null()).then_some(Model::Whisper(X))
+            }
+        };
+        let Some(Ctx) = Ctx else {
             return Err(format!("chargement impossible : {Path}"));
-        }
+        };
         eprintln!("modèle {Name} chargé en {} ms ({})", T0.elapsed().as_millis(), Gpu.map(|g| format!("GPU {g}")).unwrap_or("CPU".into()));
         Ok(Self { Ctx, Name: Name.into() })
     }
@@ -69,6 +91,11 @@ impl Engine {
         if Buf.len() < 17_600 {
             Buf.resize(17_600, 0.0);
         }
+        let Flag: &AtomicBool = Abort.unwrap_or(&NEVER);
+        let Ctx = match self.Ctx {
+            Model::Parakeet(X) => return Parakeet(X, &Buf, Threads, Flag),
+            Model::Whisper(X) => X,
+        };
         let mut P = unsafe { whisper_full_default_params(whisper_sampling_strategy_WHISPER_SAMPLING_GREEDY) };
         P.n_threads = Threads;
         P.language = b"fr\0".as_ptr() as *const c_char;
@@ -90,24 +117,23 @@ impl Engine {
             // texte partiel : pas de repli en température
             P.temperature_inc = 0.0;
         }
-        let Flag: &AtomicBool = Abort.unwrap_or(&NEVER);
         P.abort_callback = Some(AbortCb);
         P.abort_callback_user_data = Flag as *const AtomicBool as *mut c_void;
         P.encoder_begin_callback = Some(EncoderBeginCb);
         P.encoder_begin_callback_user_data = Flag as *const AtomicBool as *mut c_void;
 
         let T0 = Instant::now();
-        let Rc = unsafe { whisper_full(self.Ctx, P, Buf.as_ptr(), Buf.len() as i32) };
+        let Rc = unsafe { whisper_full(Ctx, P, Buf.as_ptr(), Buf.len() as i32) };
         if Rc != 0 || Flag.load(Ordering::SeqCst) {
             return None;
         }
-        let N = unsafe { whisper_full_n_segments(self.Ctx) };
+        let N = unsafe { whisper_full_n_segments(Ctx) };
         let mut Text = String::new();
         let mut NoSpeech = 0f32;
         for I in 0..N {
-            let T = unsafe { CStr::from_ptr(whisper_full_get_segment_text(self.Ctx, I)) };
+            let T = unsafe { CStr::from_ptr(whisper_full_get_segment_text(Ctx, I)) };
             Text.push_str(&T.to_string_lossy());
-            NoSpeech = NoSpeech.max(unsafe { whisper_full_get_segment_no_speech_prob(self.Ctx, I) });
+            NoSpeech = NoSpeech.max(unsafe { whisper_full_get_segment_no_speech_prob(Ctx, I) });
         }
         Some(Transcript { Text: Text.trim().to_string(), NoSpeech, Ms: T0.elapsed().as_millis() })
     }
@@ -115,8 +141,30 @@ impl Engine {
 
 impl Drop for Engine {
     fn drop(&mut self) {
-        unsafe { whisper_free(self.Ctx) };
+        match self.Ctx {
+            Model::Whisper(X) => unsafe { whisper_free(X) },
+            Model::Parakeet(X) => unsafe { parakeet_free(X) },
+        }
     }
+}
+
+/// Parakeet : langue détectée par le modèle (pas de réglage), pas de probabilité d'absence de parole
+fn Parakeet(Ctx: *mut parakeet_context, Buf: &[f32], Threads: i32, Flag: &AtomicBool) -> Option<Transcript> {
+    let mut P = unsafe { parakeet_full_default_params(parakeet_sampling_strategy_PARAKEET_SAMPLING_GREEDY) };
+    P.n_threads = Threads;
+    P.no_context = true;
+    P.abort_callback = Some(AbortCb);
+    P.abort_callback_user_data = Flag as *const AtomicBool as *mut c_void;
+    let T0 = Instant::now();
+    let Rc = unsafe { parakeet_full(Ctx, P, Buf.as_ptr(), Buf.len() as i32) };
+    if Rc != 0 || Flag.load(Ordering::SeqCst) {
+        return None;
+    }
+    let mut Text = String::new();
+    for I in 0..unsafe { parakeet_full_n_segments(Ctx) } {
+        Text.push_str(&unsafe { CStr::from_ptr(parakeet_full_get_segment_text(Ctx, I)) }.to_string_lossy());
+    }
+    Some(Transcript { Text: Text.trim().to_string(), NoSpeech: 0.0, Ms: T0.elapsed().as_millis() })
 }
 
 /// VAD Silero en flux : une probabilité de parole par fenêtre de 512 échantillons (32 ms)

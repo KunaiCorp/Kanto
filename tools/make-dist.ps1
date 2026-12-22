@@ -48,8 +48,7 @@ else { New-Item -ItemType Directory -Path $Dist | Out-Null }
 $Release = Join-Path $TargetDir 'release'
 Copy-Item (Join-Path $Release 'kanto.exe') $Dist
 # DLL whisper.cpp prises dans le build de distribution (pas celles éventuellement laissées par un autre build)
-# parakeet.dll : autre moteur livré par whisper.cpp, inutilisé
-Get-ChildItem (Join-Path $WhisperBuild 'bin\Release') -Filter '*.dll' | Where-Object { $_.Name -ne 'parakeet.dll' } | Copy-Item -Destination $Dist
+Get-ChildItem (Join-Path $WhisperBuild 'bin\Release') -Filter '*.dll' | Copy-Item -Destination $Dist
 foreach ($Dir in $Crt) {
     Get-ChildItem $Dir.FullName -Filter '*.dll' |
         Where-Object { $_.Name -match '^(msvcp140|vcruntime140|vcruntime140_1|vcomp140)\.dll$' } |
@@ -88,8 +87,6 @@ $MsiConf = @{ bundle = @{
 } }
 $MsiConfPath = Join-Path $TargetDir 'msi.conf.json'
 [IO.File]::WriteAllText($MsiConfPath, ($MsiConf | ConvertTo-Json -Depth 6))
-# Tauri embarque aussi les DLL voisines de l'exe : retirer celle qu'on ne distribue pas
-Remove-Item (Join-Path $Release 'parakeet.dll') -ErrorAction SilentlyContinue
 $BundleDir = Join-Path $TargetDir 'release\bundle\msi'
 if (Test-Path $BundleDir) { Remove-Item $BundleDir -Recurse -Force }
 Push-Location (Join-Path $Root 'app')
