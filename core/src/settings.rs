@@ -31,7 +31,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { Model: "small".into(), PartialText: true, MicName: None, HangoverMs: 700, Shortcut: Shortcut::DoubleCtrl, NewLineShift: false, ModelsDir: None, Acceleration: "auto".into(), Proxy: Default::default() }
+        Self { Model: crate::models::DEFAULT_KEY.into(), PartialText: true, MicName: None, HangoverMs: 700, Shortcut: Shortcut::DoubleCtrl, NewLineShift: false, ModelsDir: None, Acceleration: "auto".into(), Proxy: Default::default() }
     }
 }
 
@@ -84,7 +84,7 @@ impl Settings {
     }
 
     pub fn Validate(&mut self) {
-        if crate::models::Find(&self.Model).map(|m| !m.Selectable).unwrap_or(true) { self.Model = "small".into(); }
+        if crate::models::Find(&self.Model).map(|m| !m.Selectable).unwrap_or(true) { self.Model = crate::models::DEFAULT_KEY.into(); }
         self.HangoverMs = self.HangoverMs.clamp(300, 2000);
         if self.Acceleration != "auto" && self.Acceleration != "cpu" && crate::bench::ParseBackend(&self.Acceleration).is_none() {
             self.Acceleration = "auto".into();
@@ -117,7 +117,7 @@ impl Settings {
         Config {
             ModelsDir: self.ModelsDir(),
             Model: self.Model.clone(),
-            PartialModel: self.PartialText.then(|| crate::models::PARTIAL_KEY.to_string()),
+            PartialModel: self.PartialText.then(|| crate::models::PartialKey(&self.Model).to_string()),
             HangoverMs: self.HangoverMs as usize,
             MicName: self.MicName.clone(),
             NewLineShift: self.NewLineShift,
@@ -144,7 +144,7 @@ mod tests {
     fn UnknownModelFallsBack() {
         let mut S = Settings { Model: "silero-v5.1.2".into(), ..Default::default() };
         S.Validate();
-        assert_eq!(S.Model, "small");
+        assert_eq!(S.Model, crate::models::DEFAULT_KEY);
     }
     #[test]
     fn RoundTrip() {

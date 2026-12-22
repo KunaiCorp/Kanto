@@ -59,7 +59,7 @@ foreach ($Dir in $Crt) {
 Kanto $Version : dictée vocale locale pour Windows (whisper.cpp)
 
 Lancer kanto.exe. Au premier lancement, les réglages s'ouvrent pour télécharger un modèle
-(Small recommandé, 488 Mo). Ensuite : double Ctrl ou Ctrl+Alt+Espace pour dicter dans n'importe quelle fenêtre.
+(Parakeet v3 recommandé, 669 Mo). Ensuite : double Ctrl ou Ctrl+Alt+Espace pour dicter dans n'importe quelle fenêtre.
 
 Prérequis : Windows 10 ou 11 64 bits, runtime WebView2 (inclus dans Windows 11).
 Carte graphique : utilisée si son pilote Vulkan est présent, sinon tout tourne sur le processeur.

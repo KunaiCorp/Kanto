@@ -2,7 +2,7 @@
 // → transcription finale (D17) + texte partiel (D19) → filtre, commandes (D21), mise en forme (D20) → insertion
 //
 // Threads : « session » (VAD, possède le flux micro), « final » (small, ordre des insertions garanti),
-// « partial » (base, priorité basse, interrompu à la fin de parole).
+// « partial » (base, ou Parakeet quand il est le modèle principal ; priorité basse, interrompu à la fin de parole).
 use crate::{audio, engine, insert, text};
 use serde::Serialize;
 use std::collections::VecDeque;
@@ -49,8 +49,8 @@ impl Default for Config {
         let Threads = std::thread::available_parallelism().map(|n| n.get() as i32).unwrap_or(4);
         Self {
             ModelsDir: crate::settings::DefaultModelsDir(),
-            Model: "small".into(),
-            PartialModel: Some("base".into()),
+            Model: crate::models::DEFAULT_KEY.into(),
+            PartialModel: Some(crate::models::PartialKey(crate::models::DEFAULT_KEY).into()),
             Threads,
             PartialThreads: (Threads / 2).max(1),
             HangoverMs: 700,
@@ -159,7 +159,13 @@ fn SessionThread(Cfg: Config, Sink: Sink, S: Arc<Shared>, Rx: Receiver<Ctl>, Sel
     let Loaded = (|| -> Result<_, String> {
         let Vad = engine::Vad::Load(&ModelPath(&Cfg, VAD_MODEL))?;
         let Final = engine::Engine::Load(&ModelPath(&Cfg, &Cfg.Model), &Cfg.Model, Cfg.Gpu)?;
-        let Partial = match &Cfg.PartialModel { Some(P) => Some(engine::Engine::Load(&ModelPath(&Cfg, P), P, Cfg.Gpu)?), None => None };
+        let Partial = match &Cfg.PartialModel {
+            Some(P) => Some(match Final.Fork().filter(|_| *P == Cfg.Model) {
+                Some(E) => E,
+                None => engine::Engine::Load(&ModelPath(&Cfg, P), P, Cfg.Gpu)?,
+            }),
+            None => None,
+        };
         // préchauffage : la 1re inférence alloue les tampons
         let Warm = vec![0.0f32; 32_000];
         let _ = Final.Transcribe(&Warm, Cfg.Threads, None, false);

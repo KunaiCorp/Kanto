@@ -8,7 +8,7 @@
   Dictée vocale 100 % locale pour Windows : double Ctrl, parlez, le texte s'écrit dans la fenêtre active.
 </p>
 
-Kanto (« chanter » en espéranto) transcrit votre voix avec [whisper.cpp](https://github.com/ggml-org/whisper.cpp), directement sur votre machine. Aucun audio ni texte n'est envoyé sur le réseau : la connexion ne sert qu'à télécharger les modèles.
+Kanto (« chanter » en espéranto) transcrit votre voix avec [Parakeet](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) ou Whisper, exécutés par [whisper.cpp](https://github.com/ggml-org/whisper.cpp) directement sur votre machine. Aucun audio ni texte n'est envoyé sur le réseau : la connexion ne sert qu'à télécharger les modèles.
 
 ## Fonctionnalités
 
@@ -28,14 +28,14 @@ Depuis la page *Releases*, au choix :
 - **Installateur** : exécuter `Kanto-<version>-setup.msi` (installation pour l'utilisateur courant dans `%LOCALAPPDATA%\Programs\Kanto`, sans droits administrateur).
 - **Portable** : décompresser `Kanto-<version>.zip` et lancer `kanto.exe`.
 
-Au premier lancement, télécharger un modèle depuis les réglages.
+Au premier lancement, télécharger un modèle depuis les réglages (Parakeet v3 est présélectionné).
 
 | Modèle | Taille | Usage |
 |---|---|---|
-| Base | 148 Mo | Rapide, plus d'erreurs |
-| Small | 488 Mo | Recommandé sans carte graphique dédiée |
-| Large v3 Turbo | 874 Mo | Le plus précis, lent sans carte graphique dédiée |
-| Parakeet v3 | 669 Mo | Expérimental : rapide sur processeur, langue détectée automatiquement |
+| Parakeet v3 | 669 Mo | **Recommandé** : précis et rapide sur processeur, langue détectée automatiquement |
+| Base | 148 Mo | Très léger, plus d'erreurs |
+| Small | 488 Mo | Whisper équilibré, en français uniquement |
+| Large v3 Turbo | 874 Mo | Whisper le plus précis, lent sans carte graphique dédiée |
 
 ## Utilisation
 

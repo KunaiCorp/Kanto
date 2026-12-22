@@ -45,7 +45,8 @@ const HasSavedPassword = computed(() => !!Saved.value?.proxy.password && ProxyPa
 const Listeners: UnlistenFn[] = []
 
 const VadKey = 'silero-v5.1.2'
-const PartialKey = 'base'
+// modèle du texte en cours : Parakeet s'en charge lui-même, les modèles Whisper délèguent à Base
+const PartialKeyFor = (Model: string) => Model.startsWith('parakeet') ? Model : 'base'
 
 const Selectable = computed(() => Models.value?.models.filter(M => M.selectable) ?? [])
 const Vad = computed(() => Models.value?.models.find(M => M.key === VadKey))
@@ -55,7 +56,8 @@ const Dirty = computed(() => JSON.stringify(Draft.value) !== JSON.stringify(Save
 const DraftMissing = computed(() => {
   if (!Draft.value) return []
   const Need = [VadKey, Draft.value.model]
-  if (Draft.value.partialText && Draft.value.model !== PartialKey) Need.push(PartialKey)
+  const Partial = PartialKeyFor(Draft.value.model)
+  if (Draft.value.partialText && Partial !== Draft.value.model) Need.push(Partial)
   return Need.filter(K => !ByKey(K)?.installed)
 })
 const MissingSize = computed(() => DraftMissing.value.reduce((A, K) => A + (ByKey(K)?.size ?? 0), 0))
@@ -74,7 +76,7 @@ function BackendLabel(B: string) {
   return G ? G.description + (G.integrated ? ' (intégré)' : '') : B
 }
 const BestMs = computed(() => Math.min(...(Accel.value?.bench?.entries ?? []).map(E => E.ms ?? Infinity)))
-// au-delà de 40 % de la durée parlée, l'attente après chaque phrase devient pénible (small : ~18 %)
+// au-delà de 40 % de la durée parlée, l'attente après chaque phrase devient pénible (Parakeet : ~15 %)
 const TooSlow = computed(() => !!Accel.value?.bench && BestMs.value > 0.4 * Accel.value.bench.audioMs)
 async function RefreshAccel() { Accel.value = await invoke<AccelView>('get_acceleration') }
 async function RunBench() { BenchLabel.value = '…'; await invoke('run_bench'); await RefreshAccel() }
@@ -186,7 +188,7 @@ onUnmounted(() => Listeners.forEach(U => U()))
           <input type="radio" name="model" :value="M.key" v-model="Draft.model" />
           <span class="radio" />
           <span class="mtext">
-            <span class="mname">{{ M.label }} <small>{{ Mo(M.size) }}</small><em v-if="M.key === 'small'">recommandé</em></span>
+            <span class="mname">{{ M.label }} <small>{{ Mo(M.size) }}</small><em v-if="M.key.startsWith('parakeet')">recommandé</em></span>
             <span class="mnote">{{ M.note }}</span>
             <span v-if="Errors[M.key]" class="err">{{ Errors[M.key] }}</span>
           </span>
@@ -198,14 +200,14 @@ onUnmounted(() => Listeners.forEach(U => U()))
             </template>
             <template v-else-if="M.installed">
               <span class="chip ok">Installé</span>
-              <button v-if="M.key !== Saved?.model && !(Saved?.partialText && M.key === PartialKey)" type="button" class="link" @click.prevent="Remove(M.key)">Supprimer</button>
+              <button v-if="M.key !== Saved?.model && !(Saved?.partialText && M.key === PartialKeyFor(Saved.model))" type="button" class="link" @click.prevent="Remove(M.key)">Supprimer</button>
             </template>
             <button v-else type="button" class="secondary" @click.prevent="Download(M.key)">Télécharger</button>
           </span>
         </label>
       </div>
       <div class="row">
-        <div class="rtext"><b>Texte en cours de dictée</b><span>Aperçu dans le HUD pendant que vous parlez (modèle Base, priorité basse).</span></div>
+        <div class="rtext"><b>Texte en cours de dictée</b><span>Aperçu dans le HUD pendant que vous parlez ({{ Draft.model.startsWith('parakeet') ? 'Parakeet' : 'modèle Base' }}, priorité basse).</span></div>
         <label class="toggle"><input type="checkbox" v-model="Draft.partialText" /><span /></label>
       </div>
       <div class="row" v-if="Vad">
@@ -272,7 +274,7 @@ onUnmounted(() => Listeners.forEach(U => U()))
           </li>
         </ul>
         <p v-if="Accel.bench && Accel.current && !Accel.running && TooSlow" class="msg err">
-          Ce modèle est lent sur ce PC : environ {{ Sec(BestMs) }} par phrase de {{ Sec(Accel.bench.audioMs) }}. Small est recommandé.
+          Ce modèle est lent sur ce PC : environ {{ Sec(BestMs) }} par phrase de {{ Sec(Accel.bench.audioMs) }}. Parakeet v3 est recommandé.
         </p>
         <div><button type="button" class="secondary" :disabled="Accel.running" @click="RunBench">{{ Accel.running ? 'Mesure en cours…' : 'Mesurer à nouveau' }}</button></div>
       </div>

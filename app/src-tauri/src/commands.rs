@@ -116,7 +116,7 @@ pub fn cancel_download(key: String) {
 #[tauri::command(async)]
 pub fn delete_model(key: String) -> Result<(), String> {
     let S = crate::CurrentSettings();
-    let InUse = key == S.Model || key == models::VAD_KEY || (S.PartialText && key == models::PARTIAL_KEY);
+    let InUse = key == S.Model || key == models::VAD_KEY || (S.PartialText && key == models::PartialKey(&S.Model));
     if InUse { return Err("Ce modèle est utilisé par les réglages actuels.".into()); }
     models::Delete(&S.ModelsDir(), &key)
 }

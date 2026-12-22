@@ -21,23 +21,29 @@ pub struct ModelInfo {
 
 pub const VAD_KEY: &str = "silero-v5.1.2";
 pub const PARTIAL_KEY: &str = "base";
+pub const DEFAULT_KEY: &str = "parakeet-tdt-0.6b-v3-q8_0";
+
+/// Modèle du texte partiel : Parakeet est assez rapide pour s'en charger, les modèles Whisper délèguent à Base
+pub fn PartialKey(Model: &str) -> &str {
+    if Model.starts_with("parakeet") { Model } else { PARTIAL_KEY }
+}
 
 pub const CATALOG: &[ModelInfo] = &[
     ModelInfo { Key: "silero-v5.1.2", Label: "Détection de la parole (Silero)", Note: "Requis", Size: 885_098,
         Url: "https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v5.1.2.bin",
         Sha256: "29940d98d42b91fbd05ce489f3ecf7c72f0a42f027e4875919a28fb4c04ea2cf", Selectable: false },
-    ModelInfo { Key: "base", Label: "Base", Note: "Rapide, plus d'erreurs. Sert aussi au texte en cours de dictée.", Size: 147_951_465,
+    ModelInfo { Key: "parakeet-tdt-0.6b-v3-q8_0", Label: "Parakeet v3", Note: "Précis et rapide sur processeur. Langue détectée automatiquement.", Size: 668_757_119,
+        Url: "https://huggingface.co/ggml-org/parakeet-GGUF/resolve/main/ggml-parakeet-tdt-0.6b-v3-q8_0.bin",
+        Sha256: "4d64e9e96c2792186d072fde0034df0ad670cf680a2f53069052ead827fd600e", Selectable: true },
+    ModelInfo { Key: "base", Label: "Base", Note: "Rapide, plus d'erreurs. Sert aussi au texte en cours de dictée avec les modèles Whisper.", Size: 147_951_465,
         Url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin",
         Sha256: "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe", Selectable: true },
-    ModelInfo { Key: "small", Label: "Small", Note: "Équilibré : recommandé sans carte graphique dédiée.", Size: 487_601_967,
+    ModelInfo { Key: "small", Label: "Small", Note: "Modèle Whisper équilibré, en français uniquement.", Size: 487_601_967,
         Url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin",
         Sha256: "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b", Selectable: true },
     ModelInfo { Key: "large-v3-turbo-q8_0", Label: "Large v3 Turbo", Note: "Le plus précis ; lent sans carte graphique dédiée.", Size: 874_188_075,
         Url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q8_0.bin",
         Sha256: "317eb69c11673c9de1e1f0d459b253999804ec71ac4c23c17ecf5fbe24e259a1", Selectable: true },
-    ModelInfo { Key: "parakeet-tdt-0.6b-v3-q8_0", Label: "Parakeet v3", Note: "Expérimental : précis et rapide sur processeur ; langue détectée automatiquement.", Size: 668_757_119,
-        Url: "https://huggingface.co/ggml-org/parakeet-GGUF/resolve/main/ggml-parakeet-tdt-0.6b-v3-q8_0.bin",
-        Sha256: "4d64e9e96c2792186d072fde0034df0ad670cf680a2f53069052ead827fd600e", Selectable: true },
 ];
 
 pub fn Find(Key: &str) -> Option<&'static ModelInfo> {
@@ -78,7 +84,7 @@ pub fn Status(Dir: &Path) -> Vec<ModelStatus> {
 /// Modèles requis par une configuration et absents du dossier
 pub fn Missing(Dir: &Path, Model: &str, Partial: bool) -> Vec<String> {
     let mut Need = vec![VAD_KEY, Model];
-    if Partial && Model != PARTIAL_KEY { Need.push(PARTIAL_KEY); }
+    if Partial && PartialKey(Model) != Model { Need.push(PartialKey(Model)); }
     Need.into_iter().filter(|k| !IsInstalled(Dir, k)).map(String::from).collect()
 }
 

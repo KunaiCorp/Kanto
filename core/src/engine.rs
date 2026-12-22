@@ -3,6 +3,7 @@
 use crate::ffi::*;
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Instant;
 
 unsafe extern "C" fn LogCb(Level: ggml_log_level, Text: *const c_char, _U: *mut c_void) {
@@ -31,7 +32,22 @@ pub struct Transcript {
 
 enum Model {
     Whisper(*mut whisper_context),
-    Parakeet(*mut parakeet_context),
+    /// contexte (poids) partageable entre moteurs, état de calcul propre à chacun
+    Parakeet(Arc<ParakeetCtx>, *mut parakeet_state),
+}
+
+struct ParakeetCtx(*mut parakeet_context);
+unsafe impl Send for ParakeetCtx {}
+unsafe impl Sync for ParakeetCtx {}
+impl Drop for ParakeetCtx {
+    fn drop(&mut self) {
+        unsafe { parakeet_free(self.0) };
+    }
+}
+
+fn ParakeetState(Ctx: Arc<ParakeetCtx>) -> Option<Model> {
+    let State = unsafe { parakeet_init_state(Ctx.0) };
+    (!State.is_null()).then_some(Model::Parakeet(Ctx, State))
 }
 
 pub struct Engine {
@@ -62,8 +78,8 @@ impl Engine {
                 let mut P = unsafe { parakeet_context_default_params() };
                 P.use_gpu = Gpu.is_some();
                 P.gpu_device = Gpu.unwrap_or(0);
-                let X = unsafe { parakeet_init_from_file_with_params(C.as_ptr(), P) };
-                (!X.is_null()).then_some(Model::Parakeet(X))
+                let X = unsafe { parakeet_init_from_file_with_params_no_state(C.as_ptr(), P) };
+                (!X.is_null()).then(|| Arc::new(ParakeetCtx(X))).and_then(ParakeetState)
             } else {
                 let mut P = unsafe { whisper_context_default_params() };
                 P.use_gpu = Gpu.is_some();
@@ -79,6 +95,14 @@ impl Engine {
         Ok(Self { Ctx, Name: Name.into() })
     }
 
+    /// Second moteur sur les mêmes poids (texte partiel avec Parakeet) : évite de charger le modèle deux fois.
+    /// None pour Whisper.
+    pub fn Fork(&self) -> Option<Engine> {
+        let Model::Parakeet(Ctx, _) = &self.Ctx else { return None };
+        let _G = GGML_LOCK.lock().unwrap();
+        ParakeetState(Ctx.clone()).map(|Ctx| Engine { Ctx, Name: self.Name.clone() })
+    }
+
     /// Transcrit un segment 16 kHz mono. `Abort` interrompt le calcul (texte partiel dépassé).
     pub fn Transcribe(&self, Samples: &[f32], Threads: i32, Abort: Option<&AtomicBool>, Fallback: bool) -> Option<Transcript> {
         self.TranscribeCtx(Samples, Threads, Abort, Fallback, false)
@@ -92,9 +116,9 @@ impl Engine {
             Buf.resize(17_600, 0.0);
         }
         let Flag: &AtomicBool = Abort.unwrap_or(&NEVER);
-        let Ctx = match self.Ctx {
-            Model::Parakeet(X) => return Parakeet(X, &Buf, Threads, Flag),
-            Model::Whisper(X) => X,
+        let Ctx = match &self.Ctx {
+            Model::Parakeet(X, State) => return Parakeet(X.0, *State, &Buf, Threads, Flag),
+            Model::Whisper(X) => *X,
         };
         let mut P = unsafe { whisper_full_default_params(whisper_sampling_strategy_WHISPER_SAMPLING_GREEDY) };
         P.n_threads = Threads;
@@ -141,28 +165,29 @@ impl Engine {
 
 impl Drop for Engine {
     fn drop(&mut self) {
-        match self.Ctx {
-            Model::Whisper(X) => unsafe { whisper_free(X) },
-            Model::Parakeet(X) => unsafe { parakeet_free(X) },
+        match &self.Ctx {
+            Model::Whisper(X) => unsafe { whisper_free(*X) },
+            // le contexte partagé est libéré avec son dernier Arc
+            Model::Parakeet(_, State) => unsafe { parakeet_free_state(*State) },
         }
     }
 }
 
 /// Parakeet : langue détectée par le modèle (pas de réglage), pas de probabilité d'absence de parole
-fn Parakeet(Ctx: *mut parakeet_context, Buf: &[f32], Threads: i32, Flag: &AtomicBool) -> Option<Transcript> {
+fn Parakeet(Ctx: *mut parakeet_context, State: *mut parakeet_state, Buf: &[f32], Threads: i32, Flag: &AtomicBool) -> Option<Transcript> {
     let mut P = unsafe { parakeet_full_default_params(parakeet_sampling_strategy_PARAKEET_SAMPLING_GREEDY) };
     P.n_threads = Threads;
     P.no_context = true;
     P.abort_callback = Some(AbortCb);
     P.abort_callback_user_data = Flag as *const AtomicBool as *mut c_void;
     let T0 = Instant::now();
-    let Rc = unsafe { parakeet_full(Ctx, P, Buf.as_ptr(), Buf.len() as i32) };
+    let Rc = unsafe { parakeet_full_with_state(Ctx, State, P, Buf.as_ptr(), Buf.len() as i32) };
     if Rc != 0 || Flag.load(Ordering::SeqCst) {
         return None;
     }
     let mut Text = String::new();
-    for I in 0..unsafe { parakeet_full_n_segments(Ctx) } {
-        Text.push_str(&unsafe { CStr::from_ptr(parakeet_full_get_segment_text(Ctx, I)) }.to_string_lossy());
+    for I in 0..unsafe { parakeet_full_n_segments_from_state(State) } {
+        Text.push_str(&unsafe { CStr::from_ptr(parakeet_full_get_segment_text_from_state(State, I)) }.to_string_lossy());
     }
     Some(Transcript { Text: Text.trim().to_string(), NoSpeech: 0.0, Ms: T0.elapsed().as_millis() })
 }
