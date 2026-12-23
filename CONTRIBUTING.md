@@ -56,7 +56,7 @@ Les tests ne doivent toucher ni la configuration, ni le presse-papier, ni les fe
 
 Vous gardez les droits d'auteur sur votre contribution. En l'envoyant :
 
-1. vous acceptez qu'elle soit distribuée sous la licence du projet, [PolyForm Noncommercial 1.0.0](LICENSE) ;
+1. vous acceptez qu'elle soit distribuée sous la licence du projet, [GNU AGPL v3.0](LICENSE) ;
 2. vous accordez en plus à Jeremy CHOMAZ, auteur du projet, le droit non exclusif, gratuit, irrévocable, transférable, valable dans le monde entier et pour toute la durée légale de protection des droits d'auteur, de reproduire, modifier, distribuer et exploiter cette contribution, et d'en accorder des sous-licences, sur tout support et sous toute autre licence, y compris commerciale ;
 3. vous confirmez en être l'auteur ou avoir le droit de la proposer à ces conditions, avec l'accord de votre employeur si nécessaire.
 

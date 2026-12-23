@@ -118,6 +118,8 @@ Voir [`CONTRIBUTING.md`](CONTRIBUTING.md). Les échanges autour du projet suiven
 
 ## Licence
 
-[PolyForm Noncommercial 1.0.0](LICENSE) : utilisation, modification et partage autorisés à des fins **non commerciales**. Tout usage commercial demande l'accord de l'auteur.
+Copyright (c) 2026 Jeremy CHOMAZ. [GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`) : utilisation, modification et redistribution libres, y compris commerciales, à condition de publier le code source des versions modifiées sous la même licence, également quand elles sont proposées à travers un réseau. Aucune garantie.
+
+Les versions jusqu'à la 0.3.1 ont été publiées sous PolyForm Noncommercial 1.0.0 et le restent.
 
 Les composants tiers gardent leur propre licence : voir [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).

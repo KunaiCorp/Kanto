@@ -1,6 +1,6 @@
 # Kanto : whitepaper de développement
 
-> Document vivant. Statut : **D1 à D31 validés ; version 0.3.1 publiée (portable et MSI)** (22/12/2026).
+> Document vivant. Statut : **D1 à D32 validés ; version 0.3.1 publiée (portable et MSI)** (22/12/2026).
 
 ## 1. Vision et périmètre
 
@@ -228,6 +228,7 @@ Comportements :
 | D29 | Installateur MSI par utilisateur : `%LOCALAPPDATA%\Programs\Kanto`, sans droits administrateur. Modèle WiX de Tauri adapté dans `app/src-tauri/wix/main.wxs` (celui d'origine impose Program Files). Une ancienne installation machine n'est pas retirée automatiquement : la désinstaller d'abord | **validé** |
 | D30 | Parakeet TDT 0.6B v3 (q8_0, moteur parakeet de whisper.cpp) : modèle par défaut, texte final et texte partiel (mêmes poids, deux états de calcul). Constaté à la voix réelle bien meilleur que Whisper. Les modèles Whisper restent proposés (partiel par base). Remplace D17 pour le modèle par défaut et précise D19. Limite : langue détectée, non réglable | **validé** |
 | D31 | Son au début de l'écoute (`sound/on.mp3`, volume réglable, 0 = muet). Le micro l'entend et Parakeet le transcrivait « Yeah » : les premières ~0,9 s (partie audible + 250 ms) sont ignorées. Pas de son de fin | **validé** |
+| D32 | Licence **AGPL-3.0-only** à partir de la version suivant la 0.3.1 (auparavant PolyForm Noncommercial 1.0.0). Les contributions gardent le droit de relicence accordé à l'auteur | **validé** |
 
 ## 13. Points ouverts
 - Insertion à vérifier à la main dans Teams, Office, Windows Terminal et un terminal administrateur.

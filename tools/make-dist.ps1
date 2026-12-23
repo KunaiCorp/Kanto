@@ -64,6 +64,9 @@ Lancer kanto.exe. Au premier lancement, les réglages s'ouvrent pour télécharg
 Prérequis : Windows 10 ou 11 64 bits, runtime WebView2 (inclus dans Windows 11).
 Carte graphique : utilisée si son pilote Vulkan est présent, sinon tout tourne sur le processeur.
 Données : réglages dans %APPDATA%\Kanto, modèles dans %LOCALAPPDATA%\Kanto\models.
+
+Licence : GNU AGPL v3.0 (fichier LICENSE), sans garantie.
+Code source de cette version : https://github.com/KunaiCorp/Kanto/tree/v$Version
 "@ | Set-Content -Path (Join-Path $Dist 'LISEZMOI.txt') -Encoding UTF8
 
 # licence et mentions des composants tiers, à distribuer avec les binaires

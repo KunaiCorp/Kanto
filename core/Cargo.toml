@@ -3,7 +3,7 @@ name = "kanto-core"
 version = "0.3.1"
 edition = "2021"
 publish = false
-license = "PolyForm-Noncommercial-1.0.0"
+license = "AGPL-3.0-only"
 description = "Cœur de Kanto : audio, VAD Silero en flux, whisper.cpp, commandes, insertion, double Ctrl"
 
 [lib]
