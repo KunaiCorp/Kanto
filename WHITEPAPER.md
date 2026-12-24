@@ -1,6 +1,6 @@
 # Kanto : whitepaper de développement
 
-> Document vivant. Statut : **D1 à D32 validés ; version 0.4.0 publiée (portable et MSI)** (22/12/2026).
+> Document vivant. Statut : **D1 à D35 validés ; version 1.0.0 (portable et MSI)** (24/12/2026).
 
 ## 1. Vision et périmètre
 
@@ -34,7 +34,7 @@ Composants (D7–D11 validés) :
 | Gestion des modèles | Téléchargement, vérification, choix | Téléchargement HTTPS (Hugging Face `ggml-*`), SHA-256 vérifié, `%LOCALAPPDATA%\Kanto\models` | MVP |
 | Réglages | Langue, modèle, raccourci, seuils VAD | Fenêtre de réglages Tauri, JSON dans `%APPDATA%\Kanto` | MVP |
 
-État (0.4.0) : tous les composants ci-dessus sont en place, ainsi que le mini-bench (D18), la capsule déplaçable (D16), le proxy (D27), l'installeur (D29) et le son de début d'écoute (D31).
+État (1.0.0) : tous les composants ci-dessus sont en place, ainsi que le mini-bench (D18), la capsule déplaçable (D16), le proxy (D27), l'installeur (D29), le son de début d'écoute (D31), l'arrêt automatique (D33), le lancement à l'ouverture de session (D34) et les animations de l'interface (D35).
 
 Vérifications : `cargo test --release -p kanto -p kanto-core` (21 tests) ; `tools/e2e-app.py` (WAV à la place du micro : texte reçu par la fenêtre cible identique au document attendu, commandes comprises, focus conservé) ; `tools/e2e-settings.mjs` (premier lancement, téléchargement, enregistrement, moteur prêt).
 
@@ -118,6 +118,7 @@ Choix validés :
 - **D13** Au repos : rien à l'écran, l'icône de la zone de notification porte l'état (couleur + glyphe).
 - **D14** Texte partiel activé par défaut, coupé automatiquement si l'inférence prend du retard (file d'attente > 1 segment ou relance partielle > ~70 % du temps réel), réglable.
 - **D16** Capsule sur l'écran de la fenêtre active, déplaçable à la souris, position mémorisée par écran (identifiant du moniteur + résolution).
+- **D35** Transitions entre états (voir le journal).
 
 ## 6. Insertion du texte dans la fenêtre cible
 
@@ -160,15 +161,16 @@ Une commande au milieu d'une phrase reste du texte (évite les déclenchements i
 
 | Élément | Emplacement | Détail |
 |---|---|---|
-| Réglages | `%APPDATA%\Kanto\config.json` | JSON (camelCase), écriture atomique (fichier temporaire + renommage), valeurs manquantes = défauts, validation au chargement (modèle inconnu → Parakeet v3, pause bornée 300–2000 ms) |
+| Réglages | `%APPDATA%\Kanto\config.json` | JSON (camelCase), écriture atomique (fichier temporaire + renommage), valeurs manquantes = défauts, validation au chargement (modèle inconnu → Parakeet v3, pause bornée 300–2000 ms, arrêt automatique borné à 600 s) |
 | Modèles | `%LOCALAPPDATA%\Kanto\models` (modifiable) | `ggml-<clé>.bin` ; téléchargés depuis Hugging Face dans `<fichier>.part`, taille et SHA-256 vérifiées contre le catalogue embarqué, puis renommés ; « installé » = taille exacte |
 
-Réglages exposés (fenêtre « Réglages… » de la zone de notification) : modèle principal (Parakeet v3 recommandé, Base, Small, Large v3 Turbo), texte en cours de dictée, micro (liste WASAPI ou défaut de Windows), raccourci (double Ctrl ou Ctrl+Alt+Espace via `RegisterHotKey`, refus si déjà pris), pause de fin de phrase, « à la ligne » en Maj+Entrée (D11), accélération (D18), volume du son (D31), proxy (D27), dossier des modèles (lecture seule dans l'UI pour l'instant).
+Réglages exposés (fenêtre « Réglages… » de la zone de notification) : modèle principal (Parakeet v3 recommandé, Base, Small, Large v3 Turbo), texte en cours de dictée, micro (liste WASAPI ou défaut de Windows), raccourci (double Ctrl ou Ctrl+Alt+Espace via `RegisterHotKey`, refus si déjà pris), pause de fin de phrase, « à la ligne » en Maj+Entrée (D11), accélération (D18), volume du son (D31), arrêt automatique de l'écoute (D33), lancement à l'ouverture de session (D34), proxy (D27), dossier des modèles (lecture seule dans l'UI pour l'instant).
 
 Comportements :
 - Premier lancement ou modèles requis absents : moteur en état « à configurer », fenêtre de réglages ouverte avec un bandeau « Modèles à télécharger » (670 Mo pour la configuration par défaut). Le double Ctrl ouvre les réglages tant que le moteur n'est pas prêt.
 - Enregistrer recharge le moteur seulement si un paramètre du moteur change (modèle, texte en cours, micro, pause, Maj+Entrée, dossier) ; le raccourci change à chaud. L'ancien moteur est libéré avant le chargement du nouveau.
 - Un modèle utilisé par les réglages enregistrés ne peut pas être supprimé.
+- Zone de notification : clic = activer / couper l'écoute (après le délai de double-clic de Windows), double-clic = ouvrir les réglages.
 
 ## 9. Sécurité et confidentialité
 
@@ -190,7 +192,8 @@ Comportements :
 |---|---|
 | Spike, MVP | **faits** (code du spike dans l'historique Git) |
 | 0.3.x | **publiée** : Parakeet v3, portable et MSI, réglages, commandes vocales fixes |
-| v1 | Push-to-talk et bascule, commandes personnalisables, accélération GPU affinée |
+| 1.0 | Arrêt automatique, lancement à l'ouverture de session, double-clic sur l'icône, animations des réglages et du HUD |
+| 1.x | Push-to-talk et bascule, commandes personnalisables, accélération GPU affinée |
 | v2 | Option de lancement élevé ou `uiAccess` (exe signé, Program Files) |
 
 ## 12. Journal des décisions
@@ -229,6 +232,9 @@ Comportements :
 | D30 | Parakeet TDT 0.6B v3 (q8_0, moteur parakeet de whisper.cpp) : modèle par défaut, texte final et texte partiel (mêmes poids, deux états de calcul). Constaté à la voix réelle bien meilleur que Whisper. Les modèles Whisper restent proposés (partiel par base). Remplace D17 pour le modèle par défaut et précise D19. Limite : langue détectée, non réglable | **validé** |
 | D31 | Son au début de l'écoute (`sound/on.mp3`, volume réglable, 0 = muet). Le micro l'entend et Parakeet le transcrivait « Yeah » : les premières ~0,9 s (partie audible + 250 ms) sont ignorées. Pas de son de fin | **validé** |
 | D32 | Licence **AGPL-3.0-only** à partir de la 0.4.0 (auparavant PolyForm Noncommercial 1.0.0). Les contributions gardent le droit de relicence accordé à l'auteur | **validé** |
+| D33 | Arrêt automatique de l'écoute après N secondes sans activité du moteur (aucun changement d'état : ni parole, ni transcription), réglable de 5 s à 10 min, 0 = jamais (défaut). Vérifié chaque seconde côté app, sans recharger le moteur | **validé** |
+| D34 | Lancement à l'ouverture de session : valeur `Kanto` de `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (sans administrateur), désactivé par défaut. Le registre fait foi (la case lit la clé) ; chemin corrigé au démarrage si l'exe portable a été déplacé. Limite : la désinstallation MSI ne retire pas la valeur | **validé** |
+| D35 | Animations : réglages (apparition échelonnée, sections repliables mémorisées, carte « en direct » avec niveau et texte partiel en fondu, retour d'enregistrement) et HUD (icône, libellé, largeurs du libellé et du texte partiel animés avec une seule courbe : la capsule épouse son contenu, l'orbe et le raccourci restent collés aux bords). Toutes coupées si Windows réduit les animations | **validé** |
 
 ## 13. Points ouverts
 - Insertion à vérifier à la main dans Teams, Office, Windows Terminal et un terminal administrateur.

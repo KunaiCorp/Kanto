@@ -1,10 +1,12 @@
-// Zone de notification : icône d'état (D13), clic gauche = activer / couper l'écoute, menu
+// Zone de notification : icône d'état (D13), clic gauche = activer / couper l'écoute, double-clic = ouvrir le panneau, menu
+use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
 use std::sync::Mutex;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Wry};
 use kanto_core::State;
 
+static CLICK_SEQ: AtomicU64 = AtomicU64::new(0);
 static TOGGLE_ITEM: Mutex<Option<MenuItem<Wry>>> = Mutex::new(None);
 
 pub fn Init(App: &AppHandle) -> tauri::Result<()> {
@@ -25,10 +27,22 @@ pub fn Init(App: &AppHandle) -> tauri::Result<()> {
             "quit" => App.exit(0),
             _ => {}
         })
-        .on_tray_icon_event(|_Tray, E| {
-            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = E {
-                crate::Toggle();
+        .on_tray_icon_event(|Tray, E| match E {
+            // Clic simple : bascule différée du délai de double-clic, annulée si un double-clic suit
+            TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } => {
+                let Id = CLICK_SEQ.fetch_add(1, SeqCst) + 1;
+                let Delay = unsafe { windows_sys::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime() } as u64;
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(Delay + 40));
+                    if CLICK_SEQ.load(SeqCst) == Id { crate::Toggle(); }
+                });
             }
+            // Double-clic : ouvre le panneau (annule la bascule en attente)
+            TrayIconEvent::DoubleClick { button: MouseButton::Left, .. } => {
+                CLICK_SEQ.fetch_add(1, SeqCst);
+                crate::OpenSettings(Tray.app_handle());
+            }
+            _ => {}
         })
         .build(App)?;
     Ok(())

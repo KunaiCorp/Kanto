@@ -46,6 +46,8 @@ Au premier lancement, télécharger un modèle depuis les réglages (Parakeet v3
 
 **Double Ctrl** (ou Ctrl+Alt+Espace, selon les réglages), ou un clic sur l'icône de la zone de notification, active et coupe l'écoute. Le texte est inséré à chaque pause.
 
+Un double-clic sur l'icône ouvre les réglages. Options : arrêt automatique de l'écoute après un délai sans parole, lancement à l'ouverture de session.
+
 | Dites | Effet |
 |---|---|
 | « à la ligne » | Retour à la ligne |

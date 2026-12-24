@@ -31,7 +31,7 @@ struct DownloadEvent {
 
 #[tauri::command]
 pub fn get_settings() -> Settings {
-    crate::CurrentSettings()
+    Settings { LaunchAtLogin: crate::autostart::IsEnabled(), ..crate::CurrentSettings() }
 }
 
 #[tauri::command]
@@ -70,6 +70,7 @@ pub fn save_settings(App: AppHandle, settings: Settings, proxy_password: Option<
     if New.Shortcut != Old.Shortcut {
         kanto_core::hotkey::SetShortcut(New.Shortcut)?;
     }
+    if New.LaunchAtLogin != crate::autostart::IsEnabled() { crate::autostart::Set(New.LaunchAtLogin)?; }
     New.Save()?;
     let Reload = New.EngineKey() != Old.EngineKey() || crate::CurrentState() == State::Error;
     *crate::SETTINGS.lock().unwrap() = Some(New);

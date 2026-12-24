@@ -10,7 +10,7 @@ type Shortcut = 'doubleCtrl' | 'ctrlAltSpace'
 interface SettingsData {
   model: string; partialText: boolean; micName: string | null; hangoverMs: number
   shortcut: Shortcut; newLineShift: boolean; modelsDir: string | null; acceleration: string
-  proxy: ProxySettings; soundVolume: number
+  proxy: ProxySettings; soundVolume: number; autoStopSec: number; launchAtLogin: boolean
 }
 type ProxyMode = 'system' | 'none' | 'manual'
 // password : chiffré DPAPI côté app, jamais modifié ici (voir ProxyPassword)
@@ -34,6 +34,7 @@ const Progress = ref<Record<string, { Done: number; Total: number }>>({})
 const Errors = ref<Record<string, string>>({})
 const Message = ref<{ Kind: 'ok' | 'err'; Text: string } | null>(null)
 const Saving = ref(false)
+const JustSaved = ref(false)
 const Accel = ref<AccelView | null>(null)
 const BenchLabel = ref<string | null>(null)
 const HudReset = ref(false)
@@ -67,6 +68,9 @@ const EngineLabel = computed(() => ({
   loading: 'Chargement des modèles…', idle: 'Prêt : double Ctrl pour dicter', listening: 'À l’écoute',
   speech: 'À l’écoute', busy: 'À l’écoute', error: EngineDetail.value ?? 'À configurer'
 }[Engine.value]))
+let MessageTimer = 0
+const FooterText = computed(() => Message.value?.Text ?? (DraftMissing.value.length && Dirty.value ? 'Téléchargez d’abord les modèles requis.' : Dirty.value ? 'Modifications non enregistrées' : 'Raccourci actuel : ' + ShortcutText.value))
+const FooterKind = computed(() => Message.value?.Kind ?? (Dirty.value ? 'pending' : ''))
 const ShortcutText = computed(() => Draft.value?.shortcut === 'ctrlAltSpace' ? 'Ctrl+Alt+Espace' : 'double Ctrl')
 
 function Sec(Ms: number) { return (Ms / 1000).toFixed(2).replace('.', ',') + ' s' }
@@ -88,6 +92,36 @@ async function TestProxy() {
 }
 function PreviewSound() { if (Draft.value) invoke('preview_sound', { volume: Draft.value.soundVolume }) }
 function ClearPassword() { ProxyPassword.value = '' }
+function AutoStopLabel(S: number) { return S === 0 ? 'Jamais' : S < 60 ? S + ' s' : Math.floor(S / 60) + ' min' + (S % 60 ? ' ' + (S % 60) + ' s' : '') }
+// sections repliables (état mémorisé)
+const Closed = ref<Record<string, boolean>>(JSON.parse(localStorage.getItem('kanto.closed') ?? '{}'))
+function ToggleSection(N: string) { Closed.value[N] = !Closed.value[N]; localStorage.setItem('kanto.closed', JSON.stringify(Closed.value)) }
+
+// animation d'ouverture : rejouée à chaque réaffichage de la fenêtre (la croix la masque, elle n'est pas détruite)
+const Entering = ref(true)
+function Replay() { Entering.value = false; requestAnimationFrame(() => requestAnimationFrame(() => { Entering.value = true })) }
+function OnVisible() { if (document.visibilityState === 'visible') Replay() }
+
+// retour en direct pendant l'écoute : niveau du micro, texte partiel (mots en fondu), phrase insérée
+const Listening = computed(() => Engine.value === 'listening' || Engine.value === 'speech' || Engine.value === 'busy')
+const LiveLabel = computed(() => ({ speech: 'Parole détectée', busy: 'Transcription…' } as Record<string, string>)[Engine.value] ?? 'À l’écoute')
+const Level = ref(0)
+const Live = ref<{ Words: string[]; Out: boolean }>({ Words: [], Out: false })
+let LiveTimer = 0
+function SetLive(Text: string) { window.clearTimeout(LiveTimer); Live.value = { Words: Text.split(/\s+/).filter(Boolean), Out: false } }
+function FadeLive() {
+  window.clearTimeout(LiveTimer)
+  LiveTimer = window.setTimeout(() => {
+    Live.value.Out = true
+    LiveTimer = window.setTimeout(() => { Live.value = { Words: [], Out: false } }, 600)
+  }, 1800)
+}
+type LiveEvent = { type: 'level'; level: number } | { type: 'partial'; text: string } | { type: 'final'; text: string; command: string | null }
+function OnLive(E: LiveEvent) {
+  if (E.type === 'level') Level.value = E.level
+  else if (E.type === 'partial') SetLive(E.text)
+  else if (E.text) { SetLive(E.text); FadeLive() }
+}
 async function ResetHud() { await invoke('reset_hud_positions'); HudReset.value = true; window.setTimeout(() => { HudReset.value = false }, 2500) }
 
 function Mo(Bytes: number) {
@@ -126,11 +160,14 @@ async function Save() {
     ProxyPassword.value = null
     await RefreshAccel()
     Message.value = { Kind: 'ok', Text: Reloaded ? 'Réglages enregistrés, modèles rechargés.' : 'Réglages enregistrés.' }
+    JustSaved.value = true
+    window.setTimeout(() => { JustSaved.value = false }, 1600)
   } catch (E) {
     Message.value = { Kind: 'err', Text: String(E) }
   } finally {
     Saving.value = false
-    window.setTimeout(() => { Message.value = null }, 4000)
+    window.clearTimeout(MessageTimer)
+    MessageTimer = window.setTimeout(() => { Message.value = null }, 3500)
   }
 }
 function Revert() { Draft.value = JSON.parse(JSON.stringify(Saved.value)); ProxyPassword.value = null; ProxyTest.value = null }
@@ -156,8 +193,12 @@ onMounted(async () => {
     if (D.phase === 'error') Errors.value[D.key] = D.message ?? 'Échec du téléchargement'
     await Refresh()
   }))
+  Listeners.push(await listen<LiveEvent>('live', (Ev) => OnLive(Ev.payload)))
+  document.addEventListener('visibilitychange', OnVisible)
+  Listeners.push(() => document.removeEventListener('visibilitychange', OnVisible))
   Listeners.push(await listen<{ type: string; state: EngineState; detail: string | null }>('engine', (Ev) => {
     Engine.value = Ev.payload.state
+    if (!Listening.value) { Level.value = 0; if (Ev.payload.state === 'idle') Live.value = { Words: [], Out: false } }
     EngineDetail.value = Ev.payload.detail
   }))
 })
@@ -165,7 +206,7 @@ onUnmounted(() => Listeners.forEach(U => U()))
 </script>
 
 <template>
-  <div class="page" v-if="Draft && Models">
+  <div class="page" :class="{ enter: Entering }" v-if="Draft && Models">
     <header>
       <img class="logo" :src="Logo" alt="" />
       <div class="titles">
@@ -174,16 +215,30 @@ onUnmounted(() => Listeners.forEach(U => U()))
       </div>
     </header>
 
-    <section v-if="DraftMissing.length" class="banner">
+    <Transition name="row"><section v-if="DraftMissing.length" class="banner">
       <div>
         <b>Modèles à télécharger</b>
         <span>{{ DraftMissing.map(K => ByKey(K)?.label ?? K).join(', ') }} · {{ Mo(MissingSize) }}. Tout reste sur ce PC : aucune donnée audio n’est envoyée.</span>
       </div>
       <button class="primary" type="button" :disabled="DraftMissing.every(IsDownloading)" @click="DownloadMissing">Télécharger</button>
-    </section>
+    </section></Transition>
 
-    <h2>Reconnaissance</h2>
-    <section class="card">
+    <Transition name="live">
+      <section v-if="Listening" class="card livecard" :class="'l-' + Engine" aria-live="polite">
+        <div class="livehead">
+          <span class="rec"><i /></span>
+          <b>{{ LiveLabel }}</b>
+          <span class="meter" aria-hidden="true"><span :style="{ transform: 'scaleX(' + Math.min(1, Level * 1.6) + ')' }" /></span>
+        </div>
+        <p class="livetext" :class="{ out: Live.Out, empty: !Live.Words.length }">
+          <template v-if="Live.Words.length"><span v-for="(W, I) in Live.Words" :key="I + W" class="w">{{ W }}{{ ' ' }}</span></template>
+          <span v-else class="hint">Parlez : le texte apparaît ici.</span>
+        </p>
+      </section>
+    </Transition>
+
+    <h2><button type="button" class="sech" :aria-expanded="!Closed['Reconnaissance']" @click="ToggleSection('Reconnaissance')">Reconnaissance<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h2>
+    <div class="fold" :class="{ shut: Closed['Reconnaissance'] }"><section class="card">
       <div class="models" role="radiogroup" aria-label="Modèle principal">
         <label v-for="M in Selectable" :key="M.key" class="model" :class="{ sel: Draft.model === M.key }">
           <input type="radio" name="model" :value="M.key" v-model="Draft.model" />
@@ -191,20 +246,20 @@ onUnmounted(() => Listeners.forEach(U => U()))
           <span class="mtext">
             <span class="mname">{{ M.label }} <small>{{ Mo(M.size) }}</small><em v-if="M.key.startsWith('parakeet')">recommandé</em></span>
             <span class="mnote">{{ M.note }}</span>
-            <span v-if="Errors[M.key]" class="err">{{ Errors[M.key] }}</span>
+            <Transition name="fade"><span v-if="Errors[M.key]" class="err">{{ Errors[M.key] }}</span></Transition>
           </span>
-          <span class="mstate">
-            <template v-if="IsDownloading(M.key)">
+          <span class="mstate"><Transition name="swap" mode="out-in">
+            <span v-if="IsDownloading(M.key)" key="dl" class="mstate">
               <span class="bar"><span :style="{ width: Pct(M.key) + '%' }" /></span>
               <span class="pct">{{ Pct(M.key) }} %</span>
               <button type="button" class="link" @click.prevent="Cancel(M.key)">Annuler</button>
-            </template>
-            <template v-else-if="M.installed">
+            </span>
+            <span v-else-if="M.installed" key="ok" class="mstate">
               <span class="chip ok">Installé</span>
               <button v-if="M.key !== Saved?.model && !(Saved?.partialText && M.key === PartialKeyFor(Saved.model))" type="button" class="link" @click.prevent="Remove(M.key)">Supprimer</button>
-            </template>
-            <button v-else type="button" class="secondary" @click.prevent="Download(M.key)">Télécharger</button>
-          </span>
+            </span>
+            <button v-else key="get" type="button" class="secondary" @click.prevent="Download(M.key)">Télécharger</button>
+          </Transition></span>
         </label>
       </div>
       <div class="row">
@@ -213,17 +268,21 @@ onUnmounted(() => Listeners.forEach(U => U()))
       </div>
       <div class="row" v-if="Vad">
         <div class="rtext"><b>{{ Vad.label }}</b><span>Découpe la dictée à chaque pause et ignore le bruit. {{ Mo(Vad.size) }}.</span>
-          <span v-if="Errors[Vad.key]" class="err">{{ Errors[Vad.key] }}</span></div>
-        <span class="mstate">
-          <template v-if="IsDownloading(Vad.key)"><span class="bar"><span :style="{ width: Pct(Vad.key) + '%' }" /></span></template>
-          <span v-else-if="Vad.installed" class="chip ok">Installé</span>
-          <button v-else type="button" class="secondary" @click="Download(Vad.key)">Télécharger</button>
-        </span>
+          <Transition name="fade"><span v-if="Errors[Vad.key]" class="err">{{ Errors[Vad.key] }}</span></Transition></div>
+        <span class="mstate"><Transition name="swap" mode="out-in">
+          <span v-if="IsDownloading(Vad.key)" key="dl" class="bar"><span :style="{ width: Pct(Vad.key) + '%' }" /></span>
+          <span v-else-if="Vad.installed" key="ok" class="chip ok">Installé</span>
+          <button v-else key="get" type="button" class="secondary" @click="Download(Vad.key)">Télécharger</button>
+        </Transition></span>
       </div>
-    </section>
+    </section></div>
 
-    <h2>Dictée</h2>
-    <section class="card">
+    <h2><button type="button" class="sech" :aria-expanded="!Closed['Dictée']" @click="ToggleSection('Dictée')">Dictée<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h2>
+    <div class="fold" :class="{ shut: Closed['Dictée'] }"><section class="card">
+      <div class="row">
+        <div class="rtext"><b>Lancer Kanto à l’ouverture de session</b><span>Kanto démarre discrètement dans la zone de notification, prêt à dicter.</span></div>
+        <label class="toggle"><input type="checkbox" v-model="Draft.launchAtLogin" aria-label="Lancer Kanto à l’ouverture de session" /><span /></label>
+      </div>
       <div class="row">
         <div class="rtext"><b>Micro</b><span>Entrée audio utilisée pendant l’écoute.</span></div>
         <select v-model="Draft.micName">
@@ -244,6 +303,11 @@ onUnmounted(() => Listeners.forEach(U => U()))
         <input type="range" min="300" max="2000" step="50" v-model.number="Draft.hangoverMs" aria-label="Pause de fin de phrase" />
       </div>
       <div class="row col">
+        <div class="rtext"><b>Arrêt automatique de l’écoute <output>{{ AutoStopLabel(Draft.autoStopSec) }}</output></b>
+          <span>Coupe l’écoute après ce délai sans parole. Tout à gauche : jamais.</span></div>
+        <input type="range" min="0" max="600" step="5" v-model.number="Draft.autoStopSec" aria-label="Arrêt automatique de l’écoute" />
+      </div>
+      <div class="row col">
         <div class="rtext"><b>Volume du son <output>{{ Draft.soundVolume ? Draft.soundVolume + ' %' : 'Muet' }}</output></b>
           <span>Signal au début de l’écoute. Relâchez le curseur pour l’entendre.</span></div>
         <input type="range" min="0" max="100" step="5" v-model.number="Draft.soundVolume" @change="PreviewSound" aria-label="Volume du son" />
@@ -252,10 +316,10 @@ onUnmounted(() => Listeners.forEach(U => U()))
         <div class="rtext"><b>« À la ligne » envoie Maj+Entrée</b><span>Pour les messageries (Teams, Slack…) où Entrée envoie le message.</span></div>
         <label class="toggle"><input type="checkbox" v-model="Draft.newLineShift" /><span /></label>
       </div>
-    </section>
+    </section></div>
 
-    <h2>Accélération</h2>
-    <section class="card" v-if="Accel">
+    <h2><button type="button" class="sech" :aria-expanded="!Closed['Accélération']" @click="ToggleSection('Accélération')">Accélération<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h2>
+    <div class="fold" :class="{ shut: Closed['Accélération'] }"><section class="card" v-if="Accel">
       <div class="row">
         <div class="rtext"><b>Périphérique de calcul</b><span>En automatique, une phrase de référence est transcrite par le processeur et chaque carte graphique : le plus rapide est retenu.</span></div>
         <select v-model="Draft.acceleration" aria-label="Périphérique de calcul">
@@ -272,30 +336,30 @@ onUnmounted(() => Listeners.forEach(U => U()))
           <span v-else-if="!Accel.current">Mesure faite pour un autre modèle ou un autre matériel : elle sera refaite.</span>
           <span v-else>Phrase de {{ Sec(Accel.bench.audioMs) }} avec {{ ByKey(Accel.bench.model)?.label ?? Accel.bench.model }} :</span>
         </div>
-        <ul v-if="Accel.bench && Accel.current && !Accel.running" class="bench">
+        <Transition name="row"><ul v-if="Accel.bench && Accel.current && !Accel.running" class="bench">
           <li v-for="E in Accel.bench.entries" :key="E.backend" :class="{ win: E.backend === Accel.bench.chosen }">
             <span>{{ E.label }}</span>
             <span class="ms">{{ E.ms !== null ? Sec(E.ms) : 'échec' }}</span>
             <span class="tag">{{ E.backend === Accel.bench.chosen ? 'retenu' : '' }}</span>
           </li>
-        </ul>
+        </ul></Transition>
         <p v-if="Accel.bench && Accel.current && !Accel.running && TooSlow" class="msg err">
           Ce modèle est lent sur ce PC : environ {{ Sec(BestMs) }} par phrase de {{ Sec(Accel.bench.audioMs) }}. Parakeet v3 est recommandé.
         </p>
         <div><button type="button" class="secondary" :disabled="Accel.running" @click="RunBench">{{ Accel.running ? 'Mesure en cours…' : 'Mesurer à nouveau' }}</button></div>
       </div>
-    </section>
+    </section></div>
 
-    <h2>HUD</h2>
-    <section class="card">
+    <h2><button type="button" class="sech" :aria-expanded="!Closed['HUD']" @click="ToggleSection('HUD')">HUD<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h2>
+    <div class="fold" :class="{ shut: Closed['HUD'] }"><section class="card">
       <div class="row">
         <div class="rtext"><b>Position</b><span>Glissez la capsule à la souris pour la déplacer ; la position est mémorisée pour chaque écran.</span></div>
-        <button type="button" class="secondary" @click="ResetHud">{{ HudReset ? 'Position réinitialisée' : 'Réinitialiser' }}</button>
+        <button type="button" class="secondary" @click="ResetHud"><Transition name="swap" mode="out-in"><span :key="String(HudReset)" class="bl">{{ HudReset ? 'Position réinitialisée' : 'Réinitialiser' }}</span></Transition></button>
       </div>
-    </section>
+    </section></div>
 
-    <h2>Réseau</h2>
-    <section class="card">
+    <h2><button type="button" class="sech" :aria-expanded="!Closed['Réseau']" @click="ToggleSection('Réseau')">Réseau<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h2>
+    <div class="fold" :class="{ shut: Closed['Réseau'] }"><section class="card">
       <div class="row">
         <div class="rtext"><b>Proxy des téléchargements</b>
           <span>Sert uniquement à télécharger les modèles ; la dictée ne se connecte jamais à Internet.</span></div>
@@ -305,41 +369,55 @@ onUnmounted(() => Listeners.forEach(U => U()))
           <option value="none">Aucun (connexion directe)</option>
         </select>
       </div>
-      <div class="row" v-if="Draft.proxy.mode === 'system'">
+      <Transition name="row"><div class="row" v-if="Draft.proxy.mode === 'system'">
         <div class="rtext"><span>{{ SystemProxy }}. Script PAC et détection automatique pris en charge ; authentification avec votre session Windows (Kerberos, NTLM).</span></div>
-      </div>
-      <div class="row" v-if="Draft.proxy.mode === 'manual'">
+      </div></Transition>
+      <Transition name="row"><div class="row" v-if="Draft.proxy.mode === 'manual'">
         <div class="rtext"><b>Adresse</b><span>Proxy HTTP, port 8080 si absent.</span></div>
         <input type="text" class="field" v-model.trim="Draft.proxy.url" placeholder="http://proxy.entreprise.local:8080" spellcheck="false" aria-label="Adresse du proxy" />
-      </div>
-      <div class="row col" v-if="Draft.proxy.mode !== 'none'">
+      </div></Transition>
+      <Transition name="row"><div class="row col" v-if="Draft.proxy.mode !== 'none'">
         <div class="rtext"><b>Identifiants du proxy <output>facultatif</output></b>
           <span>Vides : votre session Windows est utilisée. Le mot de passe est chiffré pour votre compte Windows (DPAPI).</span></div>
         <div class="creds">
           <input type="text" class="field" v-model.trim="Draft.proxy.user" placeholder="Identifiant (DOMAINE\nom ou nom)" spellcheck="false" autocomplete="off" aria-label="Identifiant du proxy" />
           <input type="password" class="field" :value="ProxyPassword ?? ''" @input="ProxyPassword = ($event.target as HTMLInputElement).value"
             :placeholder="HasSavedPassword ? '•••••••• (enregistré)' : 'Mot de passe'" autocomplete="new-password" aria-label="Mot de passe du proxy" />
-          <button v-if="HasSavedPassword" type="button" class="link" @click="ClearPassword">Effacer</button>
+          <Transition name="fade"><button v-if="HasSavedPassword" type="button" class="link" @click="ClearPassword">Effacer</button></Transition>
         </div>
-      </div>
+      </div></Transition>
       <div class="row">
-        <div class="rtext"><span :class="{ err: ProxyTest?.Kind === 'err', ok: ProxyTest?.Kind === 'ok' }">{{ ProxyTest?.Text ?? 'Vérifie l’accès au serveur des modèles (Hugging Face) avec ces réglages, sans les enregistrer.' }}</span></div>
+        <div class="rtext"><Transition name="swap" mode="out-in"><span :key="ProxyTest?.Text ?? ''" :class="{ err: ProxyTest?.Kind === 'err', ok: ProxyTest?.Kind === 'ok' }">{{ ProxyTest?.Text ?? 'Vérifie l’accès au serveur des modèles (Hugging Face) avec ces réglages, sans les enregistrer.' }}</span></Transition></div>
         <button type="button" class="secondary" :disabled="ProxyTest?.Kind === 'run'" @click="TestProxy">Tester la connexion</button>
       </div>
-    </section>
+    </section></div>
 
-    <h2>Stockage</h2>
-    <section class="card">
+    <h2><button type="button" class="sech" :aria-expanded="!Closed['Stockage']" @click="ToggleSection('Stockage')">Stockage<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h2>
+    <div class="fold" :class="{ shut: Closed['Stockage'] }"><section class="card">
       <div class="row">
         <div class="rtext"><b>Dossier des modèles</b><span class="path">{{ Models.dir }}</span></div>
         <button type="button" class="secondary" @click="invoke('open_models_dir')">Ouvrir</button>
       </div>
-    </section>
+    </section></div>
 
-    <footer>
-      <span class="msg" :class="Message?.Kind">{{ Message?.Text ?? (DraftMissing.length && Dirty ? 'Téléchargez d’abord les modèles requis.' : 'Raccourci actuel : ' + ShortcutText) }}</span>
+    <footer :class="{ dirty: Dirty }">
+      <span class="msgbox" aria-live="polite">
+        <Transition name="msg" mode="out-in">
+          <span :key="FooterText" class="msg" :class="FooterKind">
+            <svg v-if="FooterKind === 'ok'" viewBox="0 0 16 16" aria-hidden="true"><path class="tick" d="M3.5 8.5l3 3 6-7" /></svg>
+            <svg v-else-if="FooterKind === 'err'" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 4.5v4M8 11v.5" /></svg>
+            {{ FooterText }}
+          </span>
+        </Transition>
+      </span>
       <button type="button" class="secondary" :disabled="!Dirty" @click="Revert">Annuler</button>
-      <button type="button" class="primary" :disabled="!CanSave" @click="Save">{{ Saving ? 'Enregistrement…' : 'Enregistrer' }}</button>
+      <button type="button" class="primary save" :class="{ busy: Saving, done: JustSaved }" :disabled="!CanSave" @click="Save">
+        <Transition name="swap" mode="out-in">
+          <span v-if="Saving" key="s" class="bl"><i class="sp" />Enregistrement…</span>
+          <span v-else-if="JustSaved" key="d" class="bl"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="tick" d="M3.5 8.5l3 3 6-7" /></svg>Enregistré</span>
+          <span v-else key="e" class="bl">Enregistrer</span>
+        </Transition>
+      </button>
     </footer>
   </div>
 </template>
@@ -417,11 +495,102 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .toggle input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 footer { position: fixed; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 8px; padding: 12px 24px; background: var(--page); border-top: 1px solid var(--stroke); }
-.msg { flex: 1; font-size: 12.5px; color: var(--ink2); }
+.msg { font-size: 12.5px; color: var(--ink2); }
 .msg.ok { color: var(--ok); } .msg.err { color: var(--err); }
 .bench { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .bench li { display: grid; grid-template-columns: 1fr auto 56px; gap: 12px; font-size: 13px; padding: 6px 10px; border-radius: 4px; background: var(--page); }
 .bench li.win { background: var(--okSoft); }
 .bench .ms { font-variant-numeric: tabular-nums; color: var(--ink2); }
 .bench .tag { color: var(--ok); font-size: 12px; font-weight: 600; text-align: right; }
+/* sections repliables */
+h2 { margin: 22px 0 8px; }
+.sech { display: flex; align-items: center; gap: 6px; border: 0; background: none; padding: 2px 4px 2px 0; font: inherit; font-weight: 600; color: var(--ink); border-radius: 4px; }
+.sech:hover:not(:disabled) { background: none; color: var(--accent); }
+.sech svg { width: 14px; height: 14px; }
+.sech[aria-expanded="false"] svg { transform: rotate(-90deg); }
+/* repli : la hauteur suit une courbe douce, le contenu s'efface d'abord et revient après l'ouverture */
+.fold { --fold-ease: cubic-bezier(.32,.72,0,1); display: grid; grid-template-rows: 1fr; transition: grid-template-rows .42s var(--fold-ease); }
+.fold > .card { min-height: 0; transform-origin: top center;
+  transition: opacity .28s ease .08s, transform .42s var(--fold-ease), border-color .3s, visibility 0s; }
+.fold.shut { grid-template-rows: 0fr; transition: grid-template-rows .36s var(--fold-ease) .04s; }
+.fold.shut > .card { opacity: 0; transform: translateY(-8px) scale(.985); border-color: transparent; visibility: hidden;
+  transition: opacity .16s ease, transform .36s var(--fold-ease), border-color .3s, visibility 0s .4s; }
+.sech svg { transition: transform .35s cubic-bezier(.32,.72,0,1); }
+.sech:active svg { transform: scale(.85); }
+.sech[aria-expanded="false"]:active svg { transform: rotate(-90deg) scale(.85); }
+
+/* ouverture : apparition échelonnée */
+.page.enter header, .page.enter h2, .page.enter .fold, .page.enter .banner, .page.enter .livecard { animation: rise .35s cubic-bezier(.2,.7,.2,1) both; }
+.page.enter h2:nth-of-type(1), .page.enter .fold:nth-of-type(1) { animation-delay: .05s; }
+.page.enter h2:nth-of-type(2), .page.enter .fold:nth-of-type(2) { animation-delay: .09s; }
+.page.enter h2:nth-of-type(3), .page.enter .fold:nth-of-type(3) { animation-delay: .13s; }
+.page.enter h2:nth-of-type(4), .page.enter .fold:nth-of-type(4) { animation-delay: .17s; }
+.page.enter h2:nth-of-type(5), .page.enter .fold:nth-of-type(5) { animation-delay: .21s; }
+.page.enter h2:nth-of-type(6), .page.enter .fold:nth-of-type(6) { animation-delay: .25s; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* dictée en direct */
+.livecard { padding: 14px 16px; margin-bottom: 6px; border-color: var(--accent); }
+.livehead { display: flex; align-items: center; gap: 10px; color: var(--accent); }
+.rec { width: 14px; height: 14px; display: grid; place-items: center; position: relative; }
+.rec i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.rec::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--accent); animation: ping 1.4s ease-out infinite; }
+.l-speech .rec i { animation: beat .6s ease-in-out infinite alternate; }
+@keyframes ping { from { transform: scale(.5); opacity: .9; } to { transform: scale(1.6); opacity: 0; } }
+@keyframes beat { to { transform: scale(1.35); } }
+.meter { flex: 1; height: 4px; border-radius: 2px; background: var(--stroke2); overflow: hidden; margin-left: 6px; }
+.meter span { display: block; height: 100%; background: var(--accent); transform-origin: left; transform: scaleX(0); transition: transform .08s linear; }
+.livetext { margin: 10px 0 0; min-height: 3em; line-height: 1.5; transition: opacity .6s ease; }
+.livetext.out { opacity: 0; }
+.livetext .w { animation: wordin .35s ease both; white-space: pre-wrap; }
+.livetext .hint { color: var(--ink3); }
+@keyframes wordin { from { opacity: 0; filter: blur(3px); } to { opacity: 1; filter: none; } }
+.live-enter-active, .live-leave-active { transition: opacity .25s, transform .25s; }
+.live-enter-from, .live-leave-to { opacity: 0; transform: translateY(-6px); }
+
+@media (prefers-reduced-motion: reduce) {
+  .page.enter header, .page.enter h2, .page.enter .fold, .page.enter .banner, .page.enter .livecard,
+  .livetext .w, .rec::after, .l-speech .rec i { animation: none !important; }
+  .fold, .fold > .card, .sech svg, .livetext, .meter span, .live-enter-active, .live-leave-active { transition: none !important; }
+}
+/* fluidité générale : états des contrôles en douceur */
+button, select, .field, .model, .radio, .chip, .state i, .seg button, footer { transition: background-color .18s, color .18s, border-color .18s, border-width .18s, opacity .18s, filter .18s, box-shadow .25s; }
+.primary:active:not(:disabled), .secondary:active:not(:disabled) { transform: scale(.97); }
+button { transition-property: background-color, color, border-color, opacity, filter, transform; }
+.bl { display: inline-flex; align-items: center; gap: 6px; }
+
+/* pied de page */
+footer.dirty { box-shadow: 0 -6px 18px -10px var(--accent); }
+.msgbox { flex: 1; min-width: 0; display: flex; }
+.msg { display: inline-flex; align-items: center; gap: 6px; }
+.msg svg, .save svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.msg.pending { color: var(--ink); }
+.msg.pending::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.tick { stroke-dasharray: 16; stroke-dashoffset: 16; animation: draw .35s .08s ease-out forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+.save { min-width: 132px; display: inline-grid; place-items: center; }
+.save.done, .save.busy { opacity: 1; }
+.save.done { background: var(--ok); color: var(--page); }
+.sp { width: 11px; height: 11px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* transitions Vue */
+.msg-enter-active { transition: opacity .28s ease, transform .28s cubic-bezier(.2,.7,.2,1); }
+.msg-leave-active { transition: opacity .2s ease, transform .2s ease; }
+.msg-enter-from { opacity: 0; transform: translateY(6px); }
+.msg-leave-to { opacity: 0; transform: translateY(-6px); }
+.swap-enter-active, .swap-leave-active { transition: opacity .16s ease, transform .16s ease; }
+.swap-enter-from { opacity: 0; transform: scale(.96); }
+.swap-leave-to { opacity: 0; transform: scale(.96); }
+.fade-enter-active, .fade-leave-active { transition: opacity .25s ease; }
+.fade-enter-from, .fade-leave-to { opacity: 0; }
+.row-enter-active, .row-leave-active { transition: opacity .22s ease, max-height .28s ease, padding .28s ease, margin .28s ease; overflow: hidden; }
+.row-enter-from, .row-leave-to { opacity: 0; max-height: 0 !important; padding-top: 0 !important; padding-bottom: 0 !important; margin-top: 0 !important; margin-bottom: 0 !important; }
+.row-enter-to, .row-leave-from { max-height: 260px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tick { animation: none; stroke-dashoffset: 0; }
+  .msg-enter-active, .msg-leave-active, .swap-enter-active, .swap-leave-active, .fade-enter-active, .fade-leave-active, .row-enter-active, .row-leave-active { transition: opacity .12s !important; transform: none !important; }
+  .primary:active, .secondary:active { transform: none !important; }
+}
 </style>

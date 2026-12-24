@@ -43,7 +43,14 @@ $Redist = Get-ChildItem (Join-Path $Vs 'VC\Redist\MSVC') -Directory |
 $Crt = Get-ChildItem (Join-Path $Redist.FullName 'x64') -Directory | Where-Object { $_.Name -match '^Microsoft\.VC\d+\.(CRT|OpenMP)$' }
 
 # vider plutôt que supprimer : le dossier peut être le répertoire courant d'un shell ou d'un explorateur
-if (Test-Path $Dist) { Get-ChildItem $Dist -Force | Remove-Item -Recurse -Force }
+# l'antivirus analyse les fichiers juste copiés et les verrouille quelques secondes : nouvelle tentative
+function Retry([scriptblock]$Action) {
+    for ($I = 1; ; $I++) {
+        try { & $Action; return }
+        catch { if ($I -ge 6) { throw }; Write-Host "fichier verrouillé, nouvelle tentative ($I/5)…"; Start-Sleep -Seconds 3 }
+    }
+}
+if (Test-Path $Dist) { Retry { Get-ChildItem $Dist -Force | Remove-Item -Recurse -Force -ErrorAction Stop } }
 else { New-Item -ItemType Directory -Path $Dist | Out-Null }
 $Release = Join-Path $TargetDir 'release'
 Copy-Item (Join-Path $Release 'kanto.exe') $Dist
@@ -76,7 +83,7 @@ if ($LASTEXITCODE -ne 0) { throw "échec de la collecte des licences ($LASTEXITC
 
 $Zip = Join-Path $Root "dist\Kanto-$Version.zip"
 if (Test-Path $Zip) { Remove-Item $Zip -Force }
-Compress-Archive -Path $Dist -DestinationPath $Zip
+Retry { if (Test-Path $Zip) { Remove-Item $Zip -Force }; Compress-Archive -Path $Dist -DestinationPath $Zip -ErrorAction Stop }
 # Installateur MSI (WiX, téléchargé par Tauri au premier usage) : mêmes fichiers que la version portable.
 # Les DLL sont ajoutées par une configuration générée, pour ne pas gêner `tauri dev`.
 $Resources = @{}

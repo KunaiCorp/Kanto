@@ -27,13 +27,17 @@ pub struct Settings {
     pub Acceleration: String,
     /// volume du son de début d'écoute, 0 (muet) à 100
     pub SoundVolume: u32,
+    /// arrêt automatique de l'écoute après N secondes sans parole, 0 = jamais
+    pub AutoStopSec: u32,
+    /// lancement à l'ouverture de session (reflet de la clé Run du registre, gérée par l'app)
+    pub LaunchAtLogin: bool,
     /// proxy des téléchargements (D27)
     pub Proxy: crate::net::ProxySettings,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { Model: crate::models::DEFAULT_KEY.into(), PartialText: true, MicName: None, HangoverMs: 700, Shortcut: Shortcut::DoubleCtrl, NewLineShift: false, ModelsDir: None, Acceleration: "auto".into(), SoundVolume: 60, Proxy: Default::default() }
+        Self { Model: crate::models::DEFAULT_KEY.into(), PartialText: true, MicName: None, HangoverMs: 700, Shortcut: Shortcut::DoubleCtrl, NewLineShift: false, ModelsDir: None, Acceleration: "auto".into(), SoundVolume: 60, AutoStopSec: 0, LaunchAtLogin: false, Proxy: Default::default() }
     }
 }
 
@@ -89,6 +93,7 @@ impl Settings {
         if crate::models::Find(&self.Model).map(|m| !m.Selectable).unwrap_or(true) { self.Model = crate::models::DEFAULT_KEY.into(); }
         self.HangoverMs = self.HangoverMs.clamp(300, 2000);
         self.SoundVolume = self.SoundVolume.min(100);
+        self.AutoStopSec = self.AutoStopSec.min(600);
         if self.Acceleration != "auto" && self.Acceleration != "cpu" && crate::bench::ParseBackend(&self.Acceleration).is_none() {
             self.Acceleration = "auto".into();
         }

@@ -17,6 +17,7 @@ mod hud;
 mod icon;
 mod sound;
 mod tray;
+mod autostart;
 
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -30,6 +31,8 @@ static WAS_ACTIVE: AtomicBool = AtomicBool::new(false);
 /// écoute en cours, pour ne jouer le son qu'à son début (pas à chaque phrase)
 static LISTENING: AtomicBool = AtomicBool::new(false);
 static LAST_STATE: Mutex<State> = Mutex::new(State::Loading);
+/// dernière activité de l'écoute (début, parole, transcription), pour l'arrêt automatique
+static LAST_ACTIVITY: Mutex<Option<std::time::Instant>> = Mutex::new(None);
 pub static BENCH_RUNNING: AtomicBool = AtomicBool::new(false);
 
 #[derive(serde::Serialize, Clone)]
@@ -165,6 +168,7 @@ fn OnEvent(App: &AppHandle, E: Event) {
     match &E {
         Event::State { State: St, .. } => {
             *LAST_STATE.lock().unwrap() = *St;
+            *LAST_ACTIVITY.lock().unwrap() = Some(std::time::Instant::now());
             tray::SetState(App, *St);
             hud::OnState(*St);
             match St {
@@ -195,6 +199,11 @@ fn OnEvent(App: &AppHandle, E: Event) {
     // le HUD reçoit tout ; les réglages seulement l'état (pas le niveau micro, 15 fois par seconde)
     let _ = App.emit_to("hud", "hud", &E);
     if matches!(E, Event::State { .. }) { let _ = App.emit_to("settings", "engine", &E); }
+    // retour en direct dans les réglages (niveau, texte partiel, phrase insérée) : seulement fenêtre visible
+    else if matches!(E, Event::Level { .. } | Event::Partial { .. } | Event::Final { .. })
+        && App.get_webview_window("settings").and_then(|W| W.is_visible().ok()).unwrap_or(false) {
+        let _ = App.emit_to("settings", "live", &E);
+    }
 }
 
 fn main() {
@@ -233,6 +242,15 @@ fn main() {
             kanto_core::hotkey::Install(Toggle)?;
             if let Err(E) = kanto_core::hotkey::SetShortcut(Shortcut) { eprintln!("raccourci : {E}"); }
             Reload(&Handle);
+            if std::env::var("KANTO_MULTI_INSTANCE").is_err() { autostart::RefreshPath(); }
+            // arrêt automatique : écoute sans aucune parole depuis AutoStopSec secondes (0 = jamais)
+            std::thread::spawn(|| loop {
+                std::thread::sleep(std::time::Duration::from_secs(1));
+                let Secs = CurrentSettings().AutoStopSec as u64;
+                if Secs == 0 || CurrentState() != State::Listening { continue; }
+                let Idle = LAST_ACTIVITY.lock().unwrap().map(|T| T.elapsed().as_secs()).unwrap_or(0);
+                if Idle >= Secs { eprintln!("arrêt automatique : {Secs} s sans parole"); Toggle(); }
+            });
             if S.NeedsBench() && std::env::var("KANTO_NO_BENCH").is_err() {
                 // laisse le moteur se charger d'abord ; la dictée reste utilisable pendant la mesure
                 let H3 = Handle.clone();
