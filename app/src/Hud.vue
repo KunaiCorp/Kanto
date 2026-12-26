@@ -17,7 +17,8 @@ interface Flash { Kind: 'done' | 'admin' | 'error' | 'command'; Text: string }
 
 const Shortcut = 'Ctrl ×2'
 const CommandLabels: Record<string, string> = {
-  NewLine: '↵ À la ligne', Paragraph: '¶ Nouveau paragraphe', Undo: '⌫ Phrase annulée', Stop: 'Fin de dictée'
+  NewLine: '↵ À la ligne', Paragraph: '¶ Nouveau paragraphe', Undo: '⌫ Phrase annulée', Stop: 'Fin de dictée',
+  Enter: '↵ Entrée', Block: 'Bloc de texte inséré'
 }
 
 const Base = ref<BaseState>('loading')

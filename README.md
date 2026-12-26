@@ -8,7 +8,7 @@
   Dictée vocale 100 % locale pour Windows : double Ctrl, parlez, le texte s'écrit dans la fenêtre active.
 </p>
 
-Kanto (« chanter » en espéranto) transcrit votre voix avec [Parakeet](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) ou Whisper, exécutés par [whisper.cpp](https://github.com/ggml-org/whisper.cpp) directement sur votre machine. Aucun audio ni texte n'est envoyé sur le réseau : la connexion ne sert qu'à télécharger les modèles.
+Kanto (« chanter » en espéranto) transcrit votre voix avec [Parakeet](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) ou Whisper, exécutés par [whisper.cpp](https://github.com/ggml-org/whisper.cpp) directement sur votre machine. Aucun audio ni texte n'est envoyé sur le réseau : la connexion ne sert qu'à télécharger les modèles et à chercher les nouvelles versions (désactivable).
 
 <p align="center">
   <img src="app/assets/kanto-demo.gif" width="720" alt="Démo : double Ctrl, le HUD suit la dictée et le texte s'écrit dans la fenêtre active">
@@ -20,7 +20,8 @@ Kanto (« chanter » en espéranto) transcrit votre voix avec [Parakeet](https:/
 - **Signal sonore** au début de l'écoute, volume réglable.
 - **HUD discret** qui ne vole jamais le focus, déplaçable, avec texte affiché en cours de dictée.
 - **Processeur ou carte graphique** : Vulkan utilisé si le pilote est présent, choix guidé par un mini-bench.
-- **Commandes vocales** pour mettre en forme sans toucher au clavier.
+- **Dictionnaire personnel** : noms propres et jargon corrigés avant l'insertion, tics de langage retirés.
+- **Commandes vocales** pour mettre en forme sans toucher au clavier, et commandes personnalisées : bloc de texte (signature, réponse type) ou touche Entrée.
 - **Réseau d'entreprise** : proxy système (PAC, Kerberos/NTLM) ou manuel, identifiants chiffrés (DPAPI).
 - **Portable** : un dossier à copier, sans installation.
 
@@ -54,6 +55,17 @@ Un double-clic sur l'icône ouvre les réglages. Options : arrêt automatique de
 | « nouveau paragraphe » | Nouveau paragraphe |
 | « annule la phrase » | Efface la dernière phrase |
 | « fin de dictée » | Coupe l'écoute |
+
+### Vocabulaire
+
+Réglages › Vocabulaire, appliqué dès l'enregistrement :
+
+- **Dictionnaire** : « kionix, kyo nix » → « Kyonix ». Mots entiers, sans tenir compte des majuscules ni des accents. Un remplacement vide retire le mot (« euh »).
+- **Commandes vocales** : « insère ma signature » insère un texte d'une ou plusieurs lignes, « envoie le message » appuie sur Entrée. La phrase se dit seule ou à la fin d'une dictée ; une commande d'un seul mot doit être dite seule.
+
+### Mises à jour
+
+Kanto demande une fois par jour à GitHub le numéro de la dernière version et la signale dans les réglages et le menu de l'icône. Rien n'est installé automatiquement. Réglages › Mises à jour permet de désactiver cette recherche.
 
 Astuce : Windows peut ranger l'icône dans le menu `^` ; la glisser dans la barre des tâches pour la garder visible.
 
@@ -104,7 +116,7 @@ cargo run -p kanto-core --release --example download -- <dossier> base  # télé
 
 Les tests de bout en bout isolent `APPDATA` et le dossier des modèles : ils ne touchent pas la configuration réelle. Pour piloter l'interface de l'app : `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9223`.
 
-Variables de développement : `KANTO_MODELS`, `KANTO_FILE` (WAV au lieu du micro), `KANTO_INSERT_CLASS` (n'insère que dans cette classe de fenêtre), `KANTO_AUTOSTART=1`, `KANTO_EXIT_IDLE=1`, `KANTO_SETTINGS=1` (ouvre les réglages).
+Variables de développement : `KANTO_MODELS`, `KANTO_FILE` (WAV au lieu du micro), `KANTO_INSERT_CLASS` (n'insère que dans cette classe de fenêtre), `KANTO_AUTOSTART=1`, `KANTO_EXIT_IDLE=1`, `KANTO_SETTINGS=1` (ouvre les réglages), `KANTO_VERSION` (version simulée pour la recherche de mise à jour).
 
 ### Proxy (D27)
 

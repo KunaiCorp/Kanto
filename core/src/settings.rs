@@ -10,6 +10,35 @@ pub enum Shortcut {
     CtrlAltSpace,
 }
 
+/// Dictionnaire personnel (D36) : `From` = variantes entendues, séparées par des virgules ; `To` vide = mot retiré
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DictionaryEntry {
+    pub From: String,
+    pub To: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum CommandAction {
+    #[default]
+    Text,
+    Enter,
+    NewLine,
+    Paragraph,
+    Undo,
+    Stop,
+}
+
+/// Commande vocale personnalisée (D37) ; `Text` ne sert qu'à l'action Text
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CustomCommand {
+    pub Phrase: String,
+    pub Action: CommandAction,
+    pub Text: String,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
@@ -33,11 +62,15 @@ pub struct Settings {
     pub LaunchAtLogin: bool,
     /// proxy des téléchargements (D27)
     pub Proxy: crate::net::ProxySettings,
+    pub Dictionary: Vec<DictionaryEntry>,
+    pub Commands: Vec<CustomCommand>,
+    /// recherche quotidienne d'une nouvelle version sur GitHub (D38)
+    pub UpdateCheck: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { Model: crate::models::DEFAULT_KEY.into(), PartialText: true, MicName: None, HangoverMs: 700, Shortcut: Shortcut::DoubleCtrl, NewLineShift: false, ModelsDir: None, Acceleration: "auto".into(), SoundVolume: 60, AutoStopSec: 0, LaunchAtLogin: false, Proxy: Default::default() }
+        Self { Model: crate::models::DEFAULT_KEY.into(), PartialText: true, MicName: None, HangoverMs: 700, Shortcut: Shortcut::DoubleCtrl, NewLineShift: false, ModelsDir: None, Acceleration: "auto".into(), SoundVolume: 60, AutoStopSec: 0, LaunchAtLogin: false, Proxy: Default::default(), Dictionary: vec![], Commands: vec![], UpdateCheck: true }
     }
 }
 
@@ -94,9 +127,28 @@ impl Settings {
         self.HangoverMs = self.HangoverMs.clamp(300, 2000);
         self.SoundVolume = self.SoundVolume.min(100);
         self.AutoStopSec = self.AutoStopSec.min(600);
+        // lignes inutilisables : rien à reconnaître, ou bloc sans texte
+        self.Dictionary.retain(|e| crate::text::HasWord(&e.From));
+        for C in &mut self.Commands { C.Text = C.Text.replace("\r\n", "\n"); }
+        self.Commands.retain(|c| !crate::text::Fold(&c.Phrase).is_empty() && (c.Action != CommandAction::Text || !c.Text.trim().is_empty()));
         if self.Acceleration != "auto" && self.Acceleration != "cpu" && crate::bench::ParseBackend(&self.Acceleration).is_none() {
             self.Acceleration = "auto".into();
         }
+    }
+
+    /// Dictionnaire et commandes personnalisées, à passer à `text::SetVocabulary`
+    pub fn Vocabulary(&self) -> crate::text::Vocabulary {
+        use crate::text::Command;
+        let Dictionary: Vec<(&str, &str)> = self.Dictionary.iter().map(|e| (e.From.as_str(), e.To.as_str())).collect();
+        let Commands = self.Commands.iter().map(|c| (c.Phrase.clone(), match c.Action {
+            CommandAction::Text => Command::Block(c.Text.clone()),
+            CommandAction::Enter => Command::Enter,
+            CommandAction::NewLine => Command::NewLine,
+            CommandAction::Paragraph => Command::Paragraph,
+            CommandAction::Undo => Command::Undo,
+            CommandAction::Stop => Command::Stop,
+        })).collect();
+        crate::text::Vocabulary::New(&Dictionary, Commands)
     }
 
     /// Paramètres qui imposent de recharger le moteur quand ils changent
@@ -153,6 +205,18 @@ mod tests {
         let mut S = Settings { Model: "silero-v5.1.2".into(), ..Default::default() };
         S.Validate();
         assert_eq!(S.Model, crate::models::DEFAULT_KEY);
+    }
+    #[test]
+    fn VocabularyFromJson() {
+        let mut S: Settings = serde_json::from_str(r#"{"dictionary":[{"from":"kionix","to":"Kyonix"},{"from":" , ","to":"x"}],
+            "commands":[{"phrase":"ma signature","action":"text","text":"A\r\nB"},{"phrase":"vide","action":"text"},{"phrase":"envoie","action":"enter"}]}"#).unwrap();
+        assert!(S.UpdateCheck);
+        S.Validate();
+        assert_eq!((S.Dictionary.len(), S.Commands.len()), (1, 2));
+        let V = S.Vocabulary();
+        assert_eq!(V.Apply("kionix"), "Kyonix");
+        assert_eq!(crate::text::Parse("Ma signature.", &V).Cmd, Some(crate::text::Command::Block("A\nB".into())));
+        assert_eq!(S.EngineKey(), Settings::default().EngineKey()); // appliqué sans recharger le moteur
     }
     #[test]
     fn RoundTrip() {

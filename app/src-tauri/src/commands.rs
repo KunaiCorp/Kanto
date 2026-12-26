@@ -73,6 +73,8 @@ pub fn save_settings(App: AppHandle, settings: Settings, proxy_password: Option<
     if New.LaunchAtLogin != crate::autostart::IsEnabled() { crate::autostart::Set(New.LaunchAtLogin)?; }
     New.Save()?;
     let Reload = New.EngineKey() != Old.EngineKey() || crate::CurrentState() == State::Error;
+    // lu à chaque phrase : appliqué sans recharger le moteur
+    kanto_core::text::SetVocabulary(New.Vocabulary());
     *crate::SETTINGS.lock().unwrap() = Some(New);
     if Reload { crate::Reload(&App); }
     if crate::CurrentSettings().NeedsBench() && std::env::var("KANTO_NO_BENCH").is_err() { crate::StartBench(&App); }
@@ -155,6 +157,24 @@ fn EffectiveProxy(Proxy: Option<kanto_core::net::ProxySettings>, Password: Optio
 #[tauri::command(async)]
 pub fn system_proxy() -> String {
     kanto_core::net::DescribeSystem()
+}
+
+// ---------- mises à jour (D38) ----------
+
+#[tauri::command]
+pub fn update_status() -> crate::updates::UpdateView {
+    crate::updates::View()
+}
+
+/// Recherche immédiate avec les réglages proxy affichés
+#[tauri::command(async)]
+pub fn check_update(App: AppHandle, proxy: kanto_core::net::ProxySettings, proxy_password: Option<String>) -> Result<crate::updates::UpdateView, String> {
+    crate::updates::Check(&App, &EffectiveProxy(Some(proxy), proxy_password)?)
+}
+
+#[tauri::command]
+pub fn open_release_page() {
+    crate::updates::OpenPage();
 }
 
 // ---------- HUD (D16) ----------

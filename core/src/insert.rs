@@ -201,6 +201,22 @@ pub fn ClassName(H: HWND) -> String {
 /// Classes de fenêtre principale où l'on colle toujours au lieu de taper
 const PASTE_CLASSES: &[&str] = &["Notepad"];
 
+/// Bloc de texte personnalisé (D37). Sur plusieurs lignes, toujours collé : une frappe de la touche Entrée
+/// enverrait le message dans une messagerie.
+pub fn InsertBlock(Hwnd: HWND, Text: &str, ShiftEnter: bool) -> Method {
+    if !Text.contains('\n') || IsElevatedTarget(Hwnd) { return Insert(Hwnd, Text, ShiftEnter); }
+    Paste(&Text.replace('\n', "\r\n"));
+    Method::Clipboard
+}
+
+fn Paste(Text: &str) {
+    let Before = SaveClipboard();
+    SetClipboardText(Text, true);
+    CtrlV();
+    sleep(Duration::from_millis(300));
+    RestoreClipboard(&Before);
+}
+
 /// Insère `Text` dans la fenêtre `Hwnd` (qui doit être au premier plan) selon D20 / D10
 pub fn Insert(Hwnd: HWND, Text: &str, ShiftEnter: bool) -> Method {
     if Text.is_empty() { return Method::Skipped; }
@@ -216,10 +232,6 @@ pub fn Insert(Hwnd: HWND, Text: &str, ShiftEnter: bool) -> Method {
         TypeText(Text, ShiftEnter);
         return Method::Typed;
     }
-    let Before = SaveClipboard();
-    SetClipboardText(Text, true);
-    CtrlV();
-    sleep(Duration::from_millis(300));
-    RestoreClipboard(&Before);
+    Paste(Text);
     Method::Clipboard
 }

@@ -48,7 +48,7 @@ Env = dict(os.environ, APPDATA=os.path.join(Shots, 'appdata'), KANTO_MODELS=os.e
            KANTO_JOURNAL=os.path.join(Shots, 'journal.log'))
 # son coupé : quand il joue, le début de l'écoute est ignoré (D31)
 os.makedirs(os.path.join(Env['APPDATA'], 'Kanto'), exist_ok=True)
-open(os.path.join(Env['APPDATA'], 'Kanto', 'config.json'), 'w').write('{"soundVolume": 0}')
+open(os.path.join(Env['APPDATA'], 'Kanto', 'config.json'), 'w', encoding='utf-8').write(os.environ.get('KANTO_TEST_CONFIG', '{"soundVolume": 0}'))
 T0 = time.time()
 App = subprocess.Popen([Exe], env=Env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace')
 Lost = 0

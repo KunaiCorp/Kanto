@@ -1,6 +1,6 @@
 # Kanto : whitepaper de développement
 
-> Document vivant. Statut : **D1 à D35 validés ; version 1.0.0 (portable et MSI)** (24/12/2026).
+> Document vivant. Statut : **D1 à D38 validés ; version 1.1.0 (portable et MSI)** (25/12/2026).
 
 ## 1. Vision et périmètre
 
@@ -14,7 +14,7 @@ Application Windows qui fait tourner la **reconnaissance vocale en local** (Para
 
 ### 1.2 Hors périmètre (à confirmer)
 - Transcription de fichiers audio/vidéo longs.
-- Traduction, résumé, commandes vocales personnalisables (v2 éventuelle).
+- Traduction, résumé (v2 éventuelle).
 
 ## 2. Architecture
 
@@ -34,11 +34,11 @@ Composants (D7–D11 validés) :
 | Gestion des modèles | Téléchargement, vérification, choix | Téléchargement HTTPS (Hugging Face `ggml-*`), SHA-256 vérifié, `%LOCALAPPDATA%\Kanto\models` | MVP |
 | Réglages | Langue, modèle, raccourci, seuils VAD | Fenêtre de réglages Tauri, JSON dans `%APPDATA%\Kanto` | MVP |
 
-État (1.0.0) : tous les composants ci-dessus sont en place, ainsi que le mini-bench (D18), la capsule déplaçable (D16), le proxy (D27), l'installeur (D29), le son de début d'écoute (D31), l'arrêt automatique (D33), le lancement à l'ouverture de session (D34) et les animations de l'interface (D35).
+État (1.1.0) : tous les composants ci-dessus sont en place, ainsi que le mini-bench (D18), la capsule déplaçable (D16), le proxy (D27), l'installeur (D29), le son de début d'écoute (D31), l'arrêt automatique (D33), le lancement à l'ouverture de session (D34) les animations de l'interface (D35), le dictionnaire (D36), les commandes personnalisées (D37) et l'avis de mise à jour (D38).
 
-Vérifications : `cargo test --release -p kanto -p kanto-core` (21 tests) ; `tools/e2e-app.py` (WAV à la place du micro : texte reçu par la fenêtre cible identique au document attendu, commandes comprises, focus conservé) ; `tools/e2e-settings.mjs` (premier lancement, téléchargement, enregistrement, moteur prêt).
+Vérifications : `cargo test --release -p kanto -p kanto-core` (28 tests, plus un test réseau ignoré par défaut) ; `tools/e2e-app.py` (WAV à la place du micro : texte reçu par la fenêtre cible identique au document attendu, commandes comprises, focus conservé) ; `tools/e2e-settings.mjs` (premier lancement, téléchargement, enregistrement, moteur prêt).
 
-Flux (mode mains libres, D4 + D7) : raccourci → écoute active → VAD Silero détecte une phrase (texte partiel affiché dans le HUD pendant la parole) → fin de parole (silence ~700 ms, réglable) → inférence → filtre anti-hallucination → commandes vocales (§ 7.1) → insertion dans la fenêtre au premier plan → retour à l'écoute.
+Flux (mode mains libres, D4 + D7) : raccourci → écoute active → VAD Silero détecte une phrase (texte partiel affiché dans le HUD pendant la parole) → fin de parole (silence ~700 ms, réglable) → inférence → filtre anti-hallucination → dictionnaire (§ 7.2) → commandes vocales (§ 7.1, § 7.2) → insertion dans la fenêtre au premier plan → retour à l'écoute.
 
 
 ## 3. Moteur de reconnaissance
@@ -155,7 +155,14 @@ Jeu fixe, en français, reconnu après transcription (texte normalisé : minuscu
 | « efface ça » | Supprime la dernière insertion (N retours arrière) | Segment entier, seulement si la fenêtre au premier plan n'a pas changé depuis l'insertion |
 | « arrête l'écoute » | Coupe l'écoute | Segment entier |
 
-Une commande au milieu d'une phrase reste du texte (évite les déclenchements involontaires). Commandes personnalisables : v1.
+Une commande au milieu d'une phrase reste du texte (évite les déclenchements involontaires).
+
+### 7.2 Vocabulaire personnel (D36, D37)
+
+- **Dictionnaire** : liste de variantes entendues → remplacement. Mots entiers, comparaison sans casse ni accents, expression la plus longue d'abord, une seule passe. Un remplacement vide retire le mot et recolle la ponctuation. Appliqué aussi au texte partiel, et avant les commandes.
+- **Commandes personnalisées** : phrase → bloc de texte, touche Entrée, ou une commande de Kanto. Mêmes règles de position que § 7.1, mais une commande d'un seul mot doit former tout le segment. Tolérance d'une seule faute à partir de 14 lettres, aucune en dessous : avec 15 %, « la signature » déclenchait « ma signature ». À distance égale, la commande la plus longue l'emporte, puis la personnalisée.
+- Un bloc de plusieurs lignes est toujours collé (jamais tapé), sinon Entrée enverrait le message dans une messagerie. La touche Entrée ignore l'option Maj+Entrée.
+- Les règles sont lues à chaque phrase : aucun rechargement du moteur.
 
 ## 8. Configuration et stockage
 
@@ -164,7 +171,7 @@ Une commande au milieu d'une phrase reste du texte (évite les déclenchements i
 | Réglages | `%APPDATA%\Kanto\config.json` | JSON (camelCase), écriture atomique (fichier temporaire + renommage), valeurs manquantes = défauts, validation au chargement (modèle inconnu → Parakeet v3, pause bornée 300–2000 ms, arrêt automatique borné à 600 s) |
 | Modèles | `%LOCALAPPDATA%\Kanto\models` (modifiable) | `ggml-<clé>.bin` ; téléchargés depuis Hugging Face dans `<fichier>.part`, taille et SHA-256 vérifiées contre le catalogue embarqué, puis renommés ; « installé » = taille exacte |
 
-Réglages exposés (fenêtre « Réglages… » de la zone de notification) : modèle principal (Parakeet v3 recommandé, Base, Small, Large v3 Turbo), texte en cours de dictée, micro (liste WASAPI ou défaut de Windows), raccourci (double Ctrl ou Ctrl+Alt+Espace via `RegisterHotKey`, refus si déjà pris), pause de fin de phrase, « à la ligne » en Maj+Entrée (D11), accélération (D18), volume du son (D31), arrêt automatique de l'écoute (D33), lancement à l'ouverture de session (D34), proxy (D27), dossier des modèles (lecture seule dans l'UI pour l'instant).
+Réglages exposés (fenêtre « Réglages… » de la zone de notification) : modèle principal (Parakeet v3 recommandé, Base, Small, Large v3 Turbo), texte en cours de dictée, micro (liste WASAPI ou défaut de Windows), raccourci (double Ctrl ou Ctrl+Alt+Espace via `RegisterHotKey`, refus si déjà pris), pause de fin de phrase, « à la ligne » en Maj+Entrée (D11), accélération (D18), volume du son (D31), arrêt automatique de l'écoute (D33), lancement à l'ouverture de session (D34), dictionnaire et commandes personnalisées (D36, D37), avis de mise à jour (D38), proxy (D27), dossier des modèles (lecture seule dans l'UI pour l'instant).
 
 Comportements :
 - Premier lancement ou modèles requis absents : moteur en état « à configurer », fenêtre de réglages ouverte avec un bandeau « Modèles à télécharger » (670 Mo pour la configuration par défaut). Le double Ctrl ouvre les réglages tant que le moteur n'est pas prêt.
@@ -174,17 +181,17 @@ Comportements :
 
 ## 9. Sécurité et confidentialité
 
-- L'audio et le texte restent sur le poste. Le réseau ne sert qu'au téléchargement des modèles et au test de connexion.
+- L'audio et le texte restent sur le poste. Le réseau ne sert qu'au téléchargement des modèles, au test de connexion et à la recherche de version (D38, une demande par jour à GitHub, désactivable) : GitHub voit l'adresse IP et la version de Kanto, rien d'autre.
 - Modèles téléchargés en HTTPS (certificats du magasin Windows), taille et SHA-256 vérifiés.
 - Mot de passe du proxy chiffré par DPAPI ; l'interface ne le relit jamais.
 - Le texte collé par le presse-papier est exclu de l'historique Win+V et de la synchronisation, et le contenu précédent est restauré.
-- `%LOCALAPPDATA%\Kanto\journal.log` contient le texte dicté (local, remis à zéro au-delà de 1 Mo).
+- `%LOCALAPPDATA%\Kanto\journal.log` contient le texte dicté (local, remis à zéro au-delà de 1 Mo) ; le contenu des blocs personnalisés n'y est pas ajouté.
 - L'application tourne sans élévation ; elle n'injecte rien dans une fenêtre administrateur (D10).
 - Signalement d'une faille : [`SECURITY.md`](SECURITY.md).
 
 ## 10. Packaging, installation, mises à jour
 
-`tools/setup.ps1` compile whisper.cpp, `tools/make-dist.ps1` produit le zip portable (D24) et le MSI par utilisateur (D29), avec les licences : `LICENSE`, `THIRD-PARTY-NOTICES.md` et `THIRD-PARTY-LICENSES.txt` (généré par `tools/make-licenses.mjs`). GitHub Actions refait ce build à chaque *push* ; un tag `v<version>` crée un brouillon de release avec les SHA-256. Les binaires ne sont pas signés. Pas de mise à jour automatique : installer le nouveau MSI par-dessus.
+`tools/setup.ps1` compile whisper.cpp, `tools/make-dist.ps1` produit le zip portable (D24) et le MSI par utilisateur (D29), avec les licences : `LICENSE`, `THIRD-PARTY-NOTICES.md` et `THIRD-PARTY-LICENSES.txt` (généré par `tools/make-licenses.mjs`). GitHub Actions refait ce build à chaque *push* ; un tag `v<version>` crée un brouillon de release avec les SHA-256. Les binaires ne sont pas signés. Pas de mise à jour automatique : une nouvelle version est signalée (D38), à installer par-dessus.
 
 ## 11. Roadmap
 
@@ -193,7 +200,8 @@ Comportements :
 | Spike, MVP | **faits** (code du spike dans l'historique Git) |
 | 0.3.x | **publiée** : Parakeet v3, portable et MSI, réglages, commandes vocales fixes |
 | 1.0 | Arrêt automatique, lancement à l'ouverture de session, double-clic sur l'icône, animations des réglages et du HUD |
-| 1.x | Push-to-talk et bascule, commandes personnalisables, accélération GPU affinée |
+| 1.1 | Dictionnaire personnel, commandes et blocs de texte personnalisés, avis de mise à jour |
+| 1.x | Push-to-talk et bascule, accélération GPU affinée |
 | v2 | Option de lancement élevé ou `uiAccess` (exe signé, Program Files) |
 
 ## 12. Journal des décisions
@@ -235,6 +243,9 @@ Comportements :
 | D33 | Arrêt automatique de l'écoute après N secondes sans activité du moteur (aucun changement d'état : ni parole, ni transcription), réglable de 5 s à 10 min, 0 = jamais (défaut). Vérifié chaque seconde côté app, sans recharger le moteur | **validé** |
 | D34 | Lancement à l'ouverture de session : valeur `Kanto` de `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (sans administrateur), désactivé par défaut. Le registre fait foi (la case lit la clé) ; chemin corrigé au démarrage si l'exe portable a été déplacé. Limite : la désinstallation MSI ne retire pas la valeur | **validé** |
 | D35 | Animations : réglages (apparition échelonnée, sections repliables mémorisées, carte « en direct » avec niveau et texte partiel en fondu, retour d'enregistrement) et HUD (icône, libellé, largeurs du libellé et du texte partiel animés avec une seule courbe : la capsule épouse son contenu, l'orbe et le raccourci restent collés aux bords). Toutes coupées si Windows réduit les animations | **validé** |
+| D36 | Dictionnaire personnel : variantes → remplacement, mots entiers, sans casse ni accents, remplacement vide = mot retiré ; appliqué au texte final et partiel, avant les commandes (§ 7.2) | **validé** |
+| D37 | Commandes vocales personnalisées : bloc de texte (collé s'il a plusieurs lignes), touche Entrée ou commande existante ; tolérance réduite par rapport à D21. Pas de lancement de programme (§ 7.2) | **validé** |
+| D38 | Avis de mise à jour : dernière release GitHub, une minute après le démarrage puis chaque jour, à travers le proxy (D27). Actif par défaut, désactivable. Signalé dans les réglages, le menu et l'infobulle de l'icône ; ouvre la page de la version, ne télécharge et n'installe rien | **validé** |
 
 ## 13. Points ouverts
 - Insertion à vérifier à la main dans Teams, Office, Windows Terminal et un terminal administrateur.
@@ -243,6 +254,7 @@ Comportements :
 
 ## 14. Risques acceptés
 
+- Une commande personnalisée dite naturellement en fin de phrase se déclenche (« il faut qu'il envoie le message ») : choisir une phrase distinctive.
 - Parakeet détecte la langue : une phrase très courte ou pleine d'anglicismes peut sortir dans une autre langue.
 - Le début de l'écoute est ignoré tant que le son joue (~0,9 s).
 - UIPI : pas de double Ctrl ni d'insertion dans une fenêtre administrateur.

@@ -7,6 +7,9 @@ use tauri::{AppHandle, Wry};
 use kanto_core::State;
 
 static CLICK_SEQ: AtomicU64 = AtomicU64::new(0);
+static MENU: Mutex<Option<Menu<Wry>>> = Mutex::new(None);
+/// présent dans le menu seulement quand une nouvelle version est connue
+static UPDATE_ITEM: Mutex<Option<MenuItem<Wry>>> = Mutex::new(None);
 static TOGGLE_ITEM: Mutex<Option<MenuItem<Wry>>> = Mutex::new(None);
 
 pub fn Init(App: &AppHandle) -> tauri::Result<()> {
@@ -15,6 +18,7 @@ pub fn Init(App: &AppHandle) -> tauri::Result<()> {
     let Quit = MenuItem::with_id(App, "quit", "Quitter Kanto", true, None::<&str>)?;
     let Sep = tauri::menu::PredefinedMenuItem::separator(App)?;
     let M = Menu::with_items(App, &[&Toggle, &Settings, &Sep, &Quit])?;
+    *MENU.lock().unwrap() = Some(M.clone());
     *TOGGLE_ITEM.lock().unwrap() = Some(Toggle);
     TrayIconBuilder::with_id("main")
         .icon(crate::icon::ForState(State::Loading))
@@ -24,6 +28,7 @@ pub fn Init(App: &AppHandle) -> tauri::Result<()> {
         .on_menu_event(|App, E| match E.id.as_ref() {
             "toggle" => crate::Toggle(),
             "settings" => crate::OpenSettings(App),
+            "update" => crate::updates::OpenPage(),
             "quit" => App.exit(0),
             _ => {}
         })
@@ -48,6 +53,21 @@ pub fn Init(App: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Ajoute, renomme ou retire la ligne « Nouvelle version » en tête du menu
+pub fn SetUpdate(App: &AppHandle, Version: Option<&str>) {
+    // verrous relâchés avant les appels au menu, exécutés sur le thread principal
+    let Some(M) = MENU.lock().unwrap().clone() else { return };
+    let Old = UPDATE_ITEM.lock().unwrap().take();
+    if let Some(I) = Old { let _ = M.remove(&I); }
+    if let Some(V) = Version {
+        if let Ok(I) = MenuItem::with_id(App, "update", format!("Nouvelle version : Kanto {V}…"), true, None::<&str>) {
+            let _ = M.insert(&I, 0);
+            *UPDATE_ITEM.lock().unwrap() = Some(I);
+        }
+    }
+    SetState(App, crate::CurrentState());
+}
+
 pub fn SetState(App: &AppHandle, St: State) {
     let Tip = match St {
         State::Loading => "Kanto : chargement des modèles…",
@@ -57,6 +77,7 @@ pub fn SetState(App: &AppHandle, St: State) {
     };
     if let Some(T) = App.tray_by_id("main") {
         let _ = T.set_icon(Some(crate::icon::ForState(St)));
+        let Tip = match crate::updates::Available() { Some(V) => format!("{Tip}\nNouvelle version : {V}"), None => Tip.to_string() };
         let _ = T.set_tooltip(Some(Tip));
     }
     if let Some(I) = TOGGLE_ITEM.lock().unwrap().as_ref() {

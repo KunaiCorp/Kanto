@@ -1876,7 +1876,7 @@ dependencies = [
 
 [[package]]
 name = "kanto"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "kanto-core",
  "serde",
@@ -1890,7 +1890,7 @@ dependencies = [
 
 [[package]]
 name = "kanto-core"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "bindgen",
  "cpal",

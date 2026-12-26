@@ -362,18 +362,30 @@ fn FinalThread(Cfg: Config, Sink: Sink, S: Arc<Shared>, Final: engine::Engine, J
         let mut Method = insert::Method::Skipped;
         let mut Command = None;
         let mut Shown = String::new();
-        if let Some(K) = text::Clean(&T.Text, T.NoSpeech) {
-            let P = text::Parse(&K);
-            Command = P.Cmd.as_ref().map(|c| format!("{c:?}"));
+        // texte des blocs personnalisés absent du journal
+        let mut Logged = None;
+        let Vocab = text::CurrentVocabulary();
+        let Cleaned = text::Clean(&T.Text, T.NoSpeech).map(|K| Vocab.Apply(&K)).filter(|K| !text::IsPunctOnly(K));
+        if let Some(K) = Cleaned {
+            let P = text::Parse(&K, &Vocab);
+            Command = P.Cmd.as_ref().map(|c| c.Name().to_string());
             let mut Ins = if P.Text.is_empty() { String::new() } else { text::Format(&P.Text, LastEndsWithSpace) };
-            match P.Cmd {
+            let IsBlock = matches!(P.Cmd, Some(text::Command::Block(_)));
+            match &P.Cmd {
+                Some(text::Command::Block(B)) => {
+                    Logged = Some(format!("{} [bloc de texte]", Ins.trim()));
+                    // inséré tel quel, séparé par une espace de ce qui précède
+                    let Glued = if Ins.is_empty() { !LastEndsWithSpace } else { !Ins.ends_with(char::is_whitespace) };
+                    if Glued && !B.starts_with(char::is_whitespace) { Ins.push(' '); }
+                    Ins.push_str(B);
+                }
                 Some(text::Command::NewLine) => Ins.push('\n'),
                 Some(text::Command::Paragraph) => Ins.push_str("\n\n"),
                 _ => {}
             }
             Shown = Ins.trim().to_string();
             if !Ins.is_empty() && Allowed {
-                Method = insert::Insert(Fg, &Ins, Cfg.NewLineShift);
+                Method = if IsBlock { insert::InsertBlock(Fg, &Ins, Cfg.NewLineShift) } else { insert::Insert(Fg, &Ins, Cfg.NewLineShift) };
                 if Method != insert::Method::Admin {
                     LastInsert = Some((Hwnd, Ins.chars().count()));
                     LastEndsWithSpace = Ins.ends_with(char::is_whitespace);
@@ -389,11 +401,17 @@ fn FinalThread(Cfg: Config, Sink: Sink, S: Arc<Shared>, Final: engine::Engine, J
                         }
                     }
                 }
+                Some(text::Command::Enter) if Allowed && !insert::IsElevatedTarget(Fg) => {
+                    insert::TypeText("\n", false);
+                    // message parti ou ligne validée : plus rien à annuler
+                    LastInsert = None;
+                    LastEndsWithSpace = true;
+                }
                 Some(text::Command::Stop) => { let _ = StopTx.send(Ctl::Stop { Flush: false }); }
                 _ => {}
             }
         }
-        crate::journal::Write(&format!("   → {Method:?} dans « {Target} » ({}) : {Shown:?}", insert::ClassName(Fg)));
+        crate::journal::Write(&format!("   → {Method:?} dans « {Target} » ({}) : {:?}", insert::ClassName(Fg), Logged.as_ref().unwrap_or(&Shown)));
         Sink(Event::Final { Id: J.Id, Text: Shown, Method, Command, LatencyMs: Latency, InferMs: T.Ms as u64, Target });
         Back(&S);
     }
@@ -419,7 +437,7 @@ fn PartialThread(Cfg: Config, Sink: Sink, S: Arc<Shared>, P: engine::Engine) {
         if let Some(T) = P.Transcribe(&Snap, Cfg.PartialThreads, Some(&S.AbortPartial), false) {
             if S.UttId.load(SeqCst) != Id || !S.Speaking.load(SeqCst) { continue; }
             // partiel fait seulement de points : rien à montrer
-            if !text::IsPunctOnly(&T.Text) { Sink(Event::Partial { Id, Text: text::Dedup(&T.Text) }); }
+            if !text::IsPunctOnly(&T.Text) { Sink(Event::Partial { Id, Text: text::CurrentVocabulary().Apply(&text::Dedup(&T.Text)) }); }
             // D19 : coupure si base dépasse 0,5 × temps réel trois fois de suite
             if T.Ms as f64 > 0.5 * Dur * 1000.0 { Slow += 1 } else { Slow = 0 }
             if Slow >= 3 { S.PartialOn.store(false, SeqCst); }

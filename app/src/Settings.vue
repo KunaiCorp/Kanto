@@ -11,7 +11,11 @@ interface SettingsData {
   model: string; partialText: boolean; micName: string | null; hangoverMs: number
   shortcut: Shortcut; newLineShift: boolean; modelsDir: string | null; acceleration: string
   proxy: ProxySettings; soundVolume: number; autoStopSec: number; launchAtLogin: boolean
+  dictionary: DictionaryEntry[]; commands: CustomCommand[]; updateCheck: boolean
 }
+interface DictionaryEntry { from: string; to: string }
+interface CustomCommand { phrase: string; action: 'text' | 'enter' | 'newLine' | 'paragraph' | 'undo' | 'stop'; text: string }
+interface UpdateView { current: string; available: string | null }
 type ProxyMode = 'system' | 'none' | 'manual'
 // password : chiffré DPAPI côté app, jamais modifié ici (voir ProxyPassword)
 interface ProxySettings { mode: ProxyMode; url: string; user: string; password: string }
@@ -62,14 +66,84 @@ const DraftMissing = computed(() => {
   return Need.filter(K => !ByKey(K)?.installed)
 })
 const MissingSize = computed(() => DraftMissing.value.reduce((A, K) => A + (ByKey(K)?.size ?? 0), 0))
-const CanSave = computed(() => Dirty.value && DraftMissing.value.length === 0 && !Saving.value)
+
+// vocabulaire : une ligne entièrement vide est ignorée, une ligne incomplète bloque l'enregistrement
+const HasWord = (T: string) => /[\p{L}\p{N}]/u.test(T)
+const EmptyEntry = (E: DictionaryEntry) => !E.from.trim() && !E.to.trim()
+const EmptyCommand = (C: CustomCommand) => !C.phrase.trim() && !C.text.trim()
+const BadEntry = (E: DictionaryEntry) => !EmptyEntry(E) && !HasWord(E.from)
+const BadPhrase = (C: CustomCommand) => !EmptyCommand(C) && !HasWord(C.phrase)
+const BadText = (C: CustomCommand) => !EmptyCommand(C) && C.action === 'text' && !C.text.trim()
+const VocabError = computed(() => {
+  if (Draft.value?.dictionary.some(BadEntry)) return 'Dictionnaire : indiquez le mot entendu.'
+  if (Draft.value?.commands.some(BadPhrase)) return 'Commandes : indiquez la phrase à dire.'
+  if (Draft.value?.commands.some(BadText)) return 'Commandes : indiquez le texte à insérer.'
+  return ''
+})
+// identifiants des lignes pour les animations, hors du brouillon (comparé en JSON aux réglages enregistrés)
+let NextId = 0
+const DictIds = ref<number[]>([])
+const CmdIds = ref<number[]>([])
+function SyncIds() {
+  for (const [Ids, N] of [[DictIds, Draft.value?.dictionary.length ?? 0], [CmdIds, Draft.value?.commands.length ?? 0]] as const) {
+    Ids.value.length = Math.min(Ids.value.length, N)
+    while (Ids.value.length < N) Ids.value.push(NextId++)
+  }
+}
+function AddEntry() { DictIds.value.push(NextId++); Draft.value?.dictionary.push({ from: '', to: '' }) }
+function RemoveEntry(I: number) { DictIds.value.splice(I, 1); Draft.value?.dictionary.splice(I, 1) }
+function AddCommand() { CmdIds.value.push(NextId++); Draft.value?.commands.push({ phrase: '', action: 'text', text: '' }) }
+function RemoveCommand(I: number) { CmdIds.value.splice(I, 1); Draft.value?.commands.splice(I, 1) }
+function DropEmpty() {
+  const D = Draft.value
+  if (!D) return
+  for (let I = D.dictionary.length - 1; I >= 0; I--) if (EmptyEntry(D.dictionary[I]!)) RemoveEntry(I)
+  for (let I = D.commands.length - 1; I >= 0; I--) if (EmptyCommand(D.commands[I]!)) RemoveCommand(I)
+}
+
+// lignes du vocabulaire : hauteur animée depuis la hauteur réelle (une max-height fixe ferait sauter la mise en page)
+const Fold = ['height', 'paddingTop', 'paddingBottom', 'marginTop'] as const
+function OpenEnter(El: Element) {
+  const E = El as HTMLElement
+  const H = E.offsetHeight
+  for (const P of Fold) E.style[P] = '0px'
+  void E.offsetHeight
+  for (const P of Fold) E.style[P] = ''
+  E.style.height = H + 'px'
+}
+function OpenDone(El: Element) { (El as HTMLElement).style.height = '' }
+function OpenLeave(El: Element) {
+  const E = El as HTMLElement
+  E.style.height = E.offsetHeight + 'px'
+  void E.offsetHeight
+  for (const P of Fold) E.style[P] = '0px'
+}
+
+// mises à jour (D38)
+const Update = ref<UpdateView | null>(null)
+const UpdateState = ref<'' | 'run' | 'ok' | 'err'>('')
+const UpdateError = ref('')
+const UpdateText = computed(() => {
+  if (UpdateState.value === 'run') return 'Recherche en cours…'
+  if (UpdateState.value === 'err') return UpdateError.value
+  if (Update.value?.available) return `La version ${Update.value.available} est disponible.`
+  return UpdateState.value === 'ok' ? 'Vous avez la dernière version.' : 'Version installée.'
+})
+async function CheckUpdate() {
+  if (!Draft.value) return
+  UpdateState.value = 'run'
+  try { Update.value = await invoke<UpdateView>('check_update', { proxy: Draft.value.proxy, proxyPassword: ProxyPassword.value }); UpdateState.value = 'ok' }
+  catch (E) { UpdateError.value = String(E); UpdateState.value = 'err' }
+}
+
+const CanSave = computed(() => Dirty.value && !VocabError.value && DraftMissing.value.length === 0 && !Saving.value)
 
 const EngineLabel = computed(() => ({
   loading: 'Chargement des modèles…', idle: 'Prêt : double Ctrl pour dicter', listening: 'À l’écoute',
   speech: 'À l’écoute', busy: 'À l’écoute', error: EngineDetail.value ?? 'À configurer'
 }[Engine.value]))
 let MessageTimer = 0
-const FooterText = computed(() => Message.value?.Text ?? (DraftMissing.value.length && Dirty.value ? 'Téléchargez d’abord les modèles requis.' : Dirty.value ? 'Modifications non enregistrées' : 'Raccourci actuel : ' + ShortcutText.value))
+const FooterText = computed(() => Message.value?.Text ?? (DraftMissing.value.length && Dirty.value ? 'Téléchargez d’abord les modèles requis.' : VocabError.value ? VocabError.value : Dirty.value ? 'Modifications non enregistrées' : 'Raccourci actuel : ' + ShortcutText.value))
 const FooterKind = computed(() => Message.value?.Kind ?? (Dirty.value ? 'pending' : ''))
 const ShortcutText = computed(() => Draft.value?.shortcut === 'ctrlAltSpace' ? 'Ctrl+Alt+Espace' : 'double Ctrl')
 
@@ -151,12 +225,14 @@ async function Remove(K: string) {
 
 async function Save() {
   if (!Draft.value) return
+  DropEmpty()
   Saving.value = true
   try {
     const Reloaded = await invoke<boolean>('save_settings', { settings: Draft.value, proxyPassword: ProxyPassword.value })
     // relecture : le mot de passe chiffré n'est connu que de l'app
     Saved.value = await invoke<SettingsData>('get_settings')
     Draft.value = JSON.parse(JSON.stringify(Saved.value))
+    SyncIds()
     ProxyPassword.value = null
     await RefreshAccel()
     Message.value = { Kind: 'ok', Text: Reloaded ? 'Réglages enregistrés, modèles rechargés.' : 'Réglages enregistrés.' }
@@ -170,7 +246,7 @@ async function Save() {
     MessageTimer = window.setTimeout(() => { Message.value = null }, 3500)
   }
 }
-function Revert() { Draft.value = JSON.parse(JSON.stringify(Saved.value)); ProxyPassword.value = null; ProxyTest.value = null }
+function Revert() { Draft.value = JSON.parse(JSON.stringify(Saved.value)); SyncIds(); ProxyPassword.value = null; ProxyTest.value = null }
 
 onMounted(async () => {
   Saved.value = await invoke<SettingsData>('get_settings')
@@ -180,6 +256,8 @@ onMounted(async () => {
   await Refresh()
   await RefreshAccel()
   SystemProxy.value = await invoke<string>('system_proxy')
+  Update.value = await invoke<UpdateView>('update_status')
+  Listeners.push(await listen<UpdateView>('update', (Ev) => { Update.value = Ev.payload }))
   if (Accel.value?.running) BenchLabel.value = '…'
   Listeners.push(await listen<{ phase: 'running' | 'done'; label: string | null }>('bench', async (Ev) => {
     if (Ev.payload.phase === 'running') { BenchLabel.value = Ev.payload.label; if (Accel.value) Accel.value.running = true; return }
@@ -221,6 +299,14 @@ onUnmounted(() => Listeners.forEach(U => U()))
         <span>{{ DraftMissing.map(K => ByKey(K)?.label ?? K).join(', ') }} · {{ Mo(MissingSize) }}. Tout reste sur ce PC : aucune donnée audio n’est envoyée.</span>
       </div>
       <button class="primary" type="button" :disabled="DraftMissing.every(IsDownloading)" @click="DownloadMissing">Télécharger</button>
+    </section></Transition>
+
+    <Transition name="row"><section v-if="Update?.available" class="banner">
+      <div>
+        <b>Kanto {{ Update.available }} est disponible</b>
+        <span>Vous utilisez la version {{ Update.current }}. Installez la nouvelle version par-dessus : vos réglages et modèles sont conservés.</span>
+      </div>
+      <button class="primary" type="button" @click="invoke('open_release_page')">Voir la version</button>
     </section></Transition>
 
     <Transition name="live">
@@ -318,6 +404,46 @@ onUnmounted(() => Listeners.forEach(U => U()))
       </div>
     </section></div>
 
+    <h2><button type="button" class="sech" :aria-expanded="!Closed['Vocabulaire']" @click="ToggleSection('Vocabulaire')">Vocabulaire<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h2>
+    <div class="fold" :class="{ shut: Closed['Vocabulaire'] }"><section class="card">
+      <div class="row col">
+        <div class="rtext"><b>Dictionnaire</b>
+          <span>Remplace les mots mal reconnus, sans tenir compte des majuscules ni des accents. Séparez les variantes par des virgules ; laissez le remplacement vide pour retirer un mot (« euh »).</span></div>
+        <TransitionGroup name="open" tag="div" class="list" @enter="OpenEnter" @after-enter="OpenDone" @leave="OpenLeave">
+          <div v-for="(E, I) in Draft.dictionary" :key="DictIds[I]" class="item">
+            <input type="text" class="field" v-model="E.from" placeholder="Entendu : kionix, kyo nix" spellcheck="false" aria-label="Mot entendu" :aria-invalid="BadEntry(E)" />
+            <span class="arrow" aria-hidden="true">→</span>
+            <input type="text" class="field" v-model="E.to" placeholder="Retirer le mot" spellcheck="false" aria-label="Remplacement" />
+            <button type="button" class="del" aria-label="Supprimer ce mot" @click="RemoveEntry(I)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
+          </div>
+        </TransitionGroup>
+        <div><button type="button" class="secondary" @click="AddEntry">Ajouter un mot</button></div>
+      </div>
+      <div class="row col">
+        <div class="rtext"><b>Commandes vocales</b>
+          <span>Dites la phrase seule ou à la fin d’une dictée. Une commande d’un seul mot doit être dite seule. Choisissez une phrase que vous n’employez pas autrement.</span></div>
+        <TransitionGroup name="open" tag="div" class="list" @enter="OpenEnter" @after-enter="OpenDone" @leave="OpenLeave">
+          <div v-for="(C, I) in Draft.commands" :key="CmdIds[I]" class="cmd">
+            <div class="item">
+              <input type="text" class="field" v-model="C.phrase" placeholder="Phrase : insère ma signature" spellcheck="false" aria-label="Phrase à dire" :aria-invalid="BadPhrase(C)" />
+              <span class="arrow" aria-hidden="true">→</span>
+              <select v-model="C.action" aria-label="Action">
+                <option value="text">Insérer un texte</option>
+                <option value="enter">Touche Entrée (envoyer)</option>
+                <option value="newLine">À la ligne</option>
+                <option value="paragraph">Nouveau paragraphe</option>
+                <option value="undo">Annuler la phrase</option>
+                <option value="stop">Fin de dictée</option>
+              </select>
+              <button type="button" class="del" aria-label="Supprimer cette commande" @click="RemoveCommand(I)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
+            </div>
+            <Transition name="open" @enter="OpenEnter" @after-enter="OpenDone" @leave="OpenLeave"><textarea v-if="C.action === 'text'" class="field area" rows="3" v-model="C.text" placeholder="Texte à insérer, sur une ou plusieurs lignes" aria-label="Texte à insérer" :aria-invalid="BadText(C)" /></Transition>
+          </div>
+        </TransitionGroup>
+        <div><button type="button" class="secondary" @click="AddCommand">Ajouter une commande</button></div>
+      </div>
+    </section></div>
+
     <h2><button type="button" class="sech" :aria-expanded="!Closed['Accélération']" @click="ToggleSection('Accélération')">Accélération<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h2>
     <div class="fold" :class="{ shut: Closed['Accélération'] }"><section class="card" v-if="Accel">
       <div class="row">
@@ -361,9 +487,9 @@ onUnmounted(() => Listeners.forEach(U => U()))
     <h2><button type="button" class="sech" :aria-expanded="!Closed['Réseau']" @click="ToggleSection('Réseau')">Réseau<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h2>
     <div class="fold" :class="{ shut: Closed['Réseau'] }"><section class="card">
       <div class="row">
-        <div class="rtext"><b>Proxy des téléchargements</b>
-          <span>Sert uniquement à télécharger les modèles ; la dictée ne se connecte jamais à Internet.</span></div>
-        <select v-model="Draft.proxy.mode" aria-label="Proxy des téléchargements" @change="ProxyTest = null">
+        <div class="rtext"><b>Proxy</b>
+          <span>Sert à télécharger les modèles et à chercher les nouvelles versions ; la dictée ne se connecte jamais à Internet.</span></div>
+        <select v-model="Draft.proxy.mode" aria-label="Proxy" @change="ProxyTest = null">
           <option value="system">Paramètres de Windows</option>
           <option value="manual">Proxy manuel</option>
           <option value="none">Aucun (connexion directe)</option>
@@ -397,6 +523,18 @@ onUnmounted(() => Listeners.forEach(U => U()))
       <div class="row">
         <div class="rtext"><b>Dossier des modèles</b><span class="path">{{ Models.dir }}</span></div>
         <button type="button" class="secondary" @click="invoke('open_models_dir')">Ouvrir</button>
+      </div>
+    </section></div>
+
+    <h2><button type="button" class="sech" :aria-expanded="!Closed['Mises à jour']" @click="ToggleSection('Mises à jour')">Mises à jour<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h2>
+    <div class="fold" :class="{ shut: Closed['Mises à jour'] }"><section class="card">
+      <div class="row">
+        <div class="rtext"><b>Signaler les nouvelles versions</b><span>Une demande par jour à GitHub, sans aucune donnée de dictée. Rien n’est installé automatiquement.</span></div>
+        <label class="toggle"><input type="checkbox" v-model="Draft.updateCheck" aria-label="Signaler les nouvelles versions" /><span /></label>
+      </div>
+      <div class="row">
+        <div class="rtext"><b>Kanto {{ Update?.current }}</b><Transition name="swap" mode="out-in"><span :key="UpdateText" :class="{ err: UpdateState === 'err', ok: UpdateState === 'ok' && !Update?.available }">{{ UpdateText }}</span></Transition></div>
+        <button type="button" class="secondary" :disabled="UpdateState === 'run'" @click="CheckUpdate">Vérifier maintenant</button>
       </div>
     </section></div>
 
@@ -443,10 +581,23 @@ h2 { font-size: 14px; font-weight: 600; margin: 22px 0 8px; }
 .rtext .ok { color: var(--ok); }
 .field { font: inherit; font-size: 13px; padding: 5px 8px; border-radius: 4px; border: 1px solid var(--stroke2); background: var(--card); color: var(--ink); width: 260px; box-sizing: border-box; }
 .field:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.list { display: flex; flex-direction: column; }
+.list:empty { display: none; }
+.item { display: flex; align-items: center; gap: 8px; }
+.list > * { padding: 4px 0; box-sizing: border-box; }
+.list > .cmd { padding-bottom: 10px; }
+.item .field, .item select { flex: 1; width: auto; min-width: 0; max-width: none; }
+.field[aria-invalid="true"] { border-color: var(--err); }
+.arrow { color: var(--ink3); flex: none; }
+.area { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; resize: vertical; line-height: 1.45; }
+.del { border: 0; background: none; padding: 6px; display: grid; place-items: center; color: var(--ink2); flex: none; }
+.del:hover:not(:disabled) { color: var(--err); background: var(--errSoft); }
+.del svg { width: 14px; height: 14px; }
 .creds { display: flex; gap: 8px; align-items: center; }
 .creds .field { flex: 1; width: auto; min-width: 0; }
 
 .banner { display: flex; align-items: center; gap: 16px; padding: 14px 16px; border-radius: 8px; background: var(--accentSoft); border: 1px solid var(--stroke); }
+.banner + .banner { margin-top: 8px; }
 .banner div { flex: 1; display: flex; flex-direction: column; gap: 2px; }
 .banner span { color: var(--ink2); font-size: 12.5px; }
 
@@ -527,6 +678,8 @@ h2 { margin: 22px 0 8px; }
 .page.enter h2:nth-of-type(4), .page.enter .fold:nth-of-type(4) { animation-delay: .17s; }
 .page.enter h2:nth-of-type(5), .page.enter .fold:nth-of-type(5) { animation-delay: .21s; }
 .page.enter h2:nth-of-type(6), .page.enter .fold:nth-of-type(6) { animation-delay: .25s; }
+.page.enter h2:nth-of-type(7), .page.enter .fold:nth-of-type(7) { animation-delay: .29s; }
+.page.enter h2:nth-of-type(8), .page.enter .fold:nth-of-type(8) { animation-delay: .33s; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
 /* dictée en direct */
@@ -584,12 +737,15 @@ footer.dirty { box-shadow: 0 -6px 18px -10px var(--accent); }
 .swap-leave-to { opacity: 0; transform: scale(.96); }
 .fade-enter-active, .fade-leave-active { transition: opacity .25s ease; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
+.open-enter-active, .open-leave-active { transition: opacity .24s ease, height .3s cubic-bezier(.32,.72,0,1), padding .3s cubic-bezier(.32,.72,0,1), margin .3s cubic-bezier(.32,.72,0,1) !important; overflow: hidden; min-height: 0; }
+.open-enter-from, .open-leave-to { opacity: 0; }
 .row-enter-active, .row-leave-active { transition: opacity .22s ease, max-height .28s ease, padding .28s ease, margin .28s ease; overflow: hidden; }
 .row-enter-from, .row-leave-to { opacity: 0; max-height: 0 !important; padding-top: 0 !important; padding-bottom: 0 !important; margin-top: 0 !important; margin-bottom: 0 !important; }
 .row-enter-to, .row-leave-from { max-height: 260px; }
 
 @media (prefers-reduced-motion: reduce) {
   .tick { animation: none; stroke-dashoffset: 0; }
+  .open-enter-active, .open-leave-active { transition: none !important; }
   .msg-enter-active, .msg-leave-active, .swap-enter-active, .swap-leave-active, .fade-enter-active, .fade-leave-active, .row-enter-active, .row-leave-active { transition: opacity .12s !important; transform: none !important; }
   .primary:active, .secondary:active { transform: none !important; }
 }

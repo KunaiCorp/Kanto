@@ -17,6 +17,7 @@ pub mod models;
 pub mod net;
 pub mod settings;
 pub mod text;
+pub mod update;
 
 pub use dictation::{Config, Dictation, Event, Sink, State};
 pub use engine::GpuInfo;

@@ -10,6 +10,7 @@
 //   KANTO_EXIT_IDLE=1   quitte au retour au repos après une écoute (tests de bout en bout)
 //   KANTO_SETTINGS=1    ouvre les réglages au démarrage
 //   KANTO_NO_BENCH=1    pas de mini-bench automatique (tests)
+//   KANTO_VERSION=x.y.z  version simulée pour la recherche de mise à jour (tests)
 //   KANTO_MULTI_INSTANCE=1  autorise une 2e instance (tests à côté de l'instance de l'utilisateur)
 
 mod commands;
@@ -18,6 +19,7 @@ mod icon;
 mod sound;
 mod tray;
 mod autostart;
+mod updates;
 
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -219,7 +221,7 @@ fn main() {
             commands::get_settings, commands::save_settings, commands::get_models, commands::list_mics,
             commands::download_model, commands::cancel_download, commands::delete_model, commands::open_models_dir,
             commands::engine_state, commands::hud_layout, commands::reset_hud_positions, commands::get_acceleration, commands::run_bench, commands::preview_sound,
-            commands::test_proxy, commands::system_proxy,
+            commands::test_proxy, commands::system_proxy, commands::update_status, commands::check_update, commands::open_release_page,
         ])
         .setup(|App| {
             // après le contrôle d'instance unique : jamais pendant qu'une autre instance utilise les dossiers
@@ -237,12 +239,16 @@ fn main() {
             let mut S = Settings::Load();
             S.Validate();
             let Shortcut = S.Shortcut;
+            kanto_core::text::SetVocabulary(S.Vocabulary());
             *SETTINGS.lock().unwrap() = Some(S.clone());
 
             kanto_core::hotkey::Install(Toggle)?;
             if let Err(E) = kanto_core::hotkey::SetShortcut(Shortcut) { eprintln!("raccourci : {E}"); }
             Reload(&Handle);
-            if std::env::var("KANTO_MULTI_INSTANCE").is_err() { autostart::RefreshPath(); }
+            if std::env::var("KANTO_MULTI_INSTANCE").is_err() {
+                autostart::RefreshPath();
+                updates::Watch(Handle.clone());
+            }
             // arrêt automatique : écoute sans aucune parole depuis AutoStopSec secondes (0 = jamais)
             std::thread::spawn(|| loop {
                 std::thread::sleep(std::time::Duration::from_secs(1));
