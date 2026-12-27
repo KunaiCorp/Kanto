@@ -1,11 +1,11 @@
-﻿# Prépare un clone pour la compilation : sources de whisper.cpp, libclang, puis build de distribution
-# dans .tools\build-dl (D24 : backends chargés à la demande, toutes les variantes CPU, Vulkan).
-# Utilisé sur un poste de dev et par GitHub Actions. Compatible Windows PowerShell 5.1 et PowerShell 7.
-# Prérequis : git, Visual Studio 2022 Build Tools (C++), SDK Vulkan (sauf -NoVulkan).
+﻿# Prepares a clone for building: whisper.cpp sources, libclang, then the distribution build
+# in .tools\build-dl (D24: backends loaded on demand, all CPU variants, Vulkan).
+# Used on a dev machine and by GitHub Actions. Compatible with Windows PowerShell 5.1 and PowerShell 7.
+# Prerequisites: git, Visual Studio 2022 Build Tools (C++), Vulkan SDK (unless -NoVulkan).
 [CmdletBinding()]
 param(
     [switch]$NoVulkan,
-    # recompile whisper.cpp même si un build existe déjà
+    # rebuild whisper.cpp even if a build already exists
     [switch]$Force
 )
 $ErrorActionPreference = 'Stop'
@@ -18,15 +18,15 @@ New-Item -ItemType Directory -Path $Tools -Force | Out-Null
 
 function Invoke-Native([string]$Exe, [string[]]$Arguments) {
     & $Exe @Arguments
-    if ($LASTEXITCODE -ne 0) { throw "$Exe a échoué ($LASTEXITCODE)" }
+    if ($LASTEXITCODE -ne 0) { throw "$Exe failed ($LASTEXITCODE)" }
 }
 
-# Sources de whisper.cpp
+# whisper.cpp sources
 if (-not (Test-Path (Join-Path $Source 'CMakeLists.txt'))) {
     Invoke-Native 'git' @('clone', '--depth', '1', '--branch', $WhisperVersion, 'https://github.com/ggml-org/whisper.cpp.git', $Source)
 }
 
-# libclang (bindgen) : LIBCLANG_PATH, LLVM installé, sinon paquet pip dans .tools\libclang
+# libclang (bindgen): LIBCLANG_PATH, installed LLVM, otherwise pip package in .tools\libclang
 $LibClang = Join-Path $Tools 'libclang'
 if (-not $env:LIBCLANG_PATH -and
     -not (Test-Path (Join-Path $LibClang 'clang\native\libclang.dll')) -and
@@ -37,11 +37,11 @@ if (-not $env:LIBCLANG_PATH -and
 $HasBuild = (Test-Path (Join-Path $Build 'bin\Release\whisper.dll')) -and
     ($NoVulkan -or (Test-Path (Join-Path $Build 'bin\Release\ggml-vulkan.dll')))
 if ($HasBuild -and -not $Force) {
-    "whisper.cpp déjà compilé : $Build (-Force pour recompiler)"
+    "whisper.cpp already built: $Build (-Force to rebuild)"
     return
 }
 
-# CMake : PATH, copie portable dans .tools, sinon celui de Visual Studio
+# CMake: PATH, portable copy in .tools, otherwise the Visual Studio one
 $CMake = (Get-Command cmake -ErrorAction SilentlyContinue | Select-Object -First 1).Source
 if (-not $CMake) {
     $CMake = Get-ChildItem (Join-Path $Tools 'cmake-*\bin\cmake.exe') -ErrorAction SilentlyContinue |
@@ -51,7 +51,7 @@ if (-not $CMake) {
     $VsWhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
     $CMake = & $VsWhere -latest -products * -find 'Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe'
 }
-if (-not $CMake) { throw 'CMake introuvable' }
+if (-not $CMake) { throw 'CMake not found' }
 
 $Options = @(
     '-S', $Source, '-B', $Build, '-A', 'x64',
@@ -59,7 +59,7 @@ $Options = @(
     '-DWHISPER_BUILD_TESTS=OFF', '-DWHISPER_BUILD_EXAMPLES=OFF', '-DWHISPER_SDL2=OFF'
 )
 
-# Vulkan : SDK officiel (VULKAN_SDK), sinon montage sans administrateur dans .tools\vk (glslc, en-têtes et vulkan-1.lib)
+# Vulkan: official SDK (VULKAN_SDK), otherwise the no-admin setup in .tools\vk (glslc, headers and vulkan-1.lib)
 $LocalVk = Join-Path $Tools 'vk'
 if ($NoVulkan) {
     $Options += '-DGGML_VULKAN=OFF'
@@ -78,9 +78,9 @@ elseif (Test-Path (Join-Path $LocalVk 'Library\bin\glslc.exe')) {
     )
 }
 else {
-    throw 'SDK Vulkan introuvable : l''installer (https://vulkan.lunarg.com/sdk/home) ou relancer avec -NoVulkan'
+    throw 'Vulkan SDK not found: install it (https://vulkan.lunarg.com/sdk/home) or rerun with -NoVulkan'
 }
 
 Invoke-Native $CMake $Options
 Invoke-Native $CMake @('--build', $Build, '--config', 'Release', '--parallel')
-"whisper.cpp $WhisperVersion compilé : $Build"
+"whisper.cpp $WhisperVersion built: $Build"

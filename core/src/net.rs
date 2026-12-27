@@ -1,9 +1,9 @@
-// Accès réseau des téléchargements (D27) : WinHTTP, la pile HTTP de Windows, pour se comporter comme Edge en entreprise.
-// - proxy « système » : paramètres proxy Windows de l'utilisateur (adresse fixe, script PAC, détection WPAD) ;
-// - proxy « manuel » : adresse saisie dans les réglages ; « aucun » : connexion directe ;
-// - authentification au proxy : session Windows (Kerberos / NTLM) par défaut, sinon identifiant + mot de passe
-//   (Basic, NTLM, Negotiate) ; le mot de passe est chiffré par DPAPI (lisible seulement par cette session Windows) ;
-// - certificats vérifiés avec le magasin Windows : les proxys d'inspection TLS des entreprises sont acceptés.
+// Network access for downloads (D27): WinHTTP, the Windows HTTP stack, to behave like Edge in enterprise setups.
+// - "system" proxy: the user's Windows proxy settings (fixed address, PAC script, WPAD detection);
+// - "manual" proxy: address entered in the settings; "none": direct connection;
+// - proxy authentication: Windows session (Kerberos / NTLM) by default, otherwise user name + password
+// (Basic, NTLM, Negotiate); the password is encrypted with DPAPI (readable only by this Windows session);
+// - certificates checked against the Windows store: corporate TLS inspection proxies are accepted.
 use serde::{Deserialize, Serialize};
 use std::io::Read;
 use std::time::Duration;
@@ -24,29 +24,29 @@ pub enum ProxyMode {
 #[serde(rename_all = "camelCase", default)]
 pub struct ProxySettings {
     pub Mode: ProxyMode,
-    /// mode manuel : « http://hôte:port » ou « hôte:port »
+    /// manual mode: "http://host:port" or "host:port"
     pub Url: String,
-    /// vide = session Windows (Kerberos / NTLM)
+    /// empty = Windows session (Kerberos / NTLM)
     pub User: String,
-    /// mot de passe chiffré DPAPI (hexadécimal), vide si aucun
+    /// DPAPI-encrypted password (hexadecimal), empty if none
     pub Password: String,
 }
 
-/// Adresse manuelle normalisée au format WinHTTP « hôte:port » (http par défaut, port 8080 si absent)
+/// Manual address normalized to the WinHTTP "host:port" format (http by default, port 8080 if missing)
 pub fn ParseManual(Url: &str) -> Result<String, String> {
     let U = Url.trim();
     let Rest = match U.split_once("://") {
         Some((S, R)) if S.eq_ignore_ascii_case("http") => R,
-        Some((S, _)) => return Err(format!("protocole « {S} » non pris en charge : utilisez un proxy HTTP (http://hôte:port)")),
+        Some((S, _)) => return Err(crate::TrF!("protocole « {} » non pris en charge : utilisez un proxy HTTP (http://hôte:port)", "unsupported protocol \"{}\": use an HTTP proxy (http://host:port)", S)),
         None => U,
     };
     let Rest = Rest.trim_end_matches('/');
-    if Rest.is_empty() || Rest.contains(['/', '@', ' ']) { return Err("adresse du proxy invalide (attendu : http://hôte:port)".into()); }
+    if Rest.is_empty() || Rest.contains(['/', '@', ' ']) { return Err(crate::Tr!("adresse du proxy invalide (attendu : http://hôte:port)", "invalid proxy address (expected: http://host:port)").into()); }
     let (Host, Port) = match Rest.rsplit_once(':') {
-        Some((H, P)) => (H, P.parse::<u16>().map_err(|_| format!("port invalide : « {P} »"))?),
+        Some((H, P)) => (H, P.parse::<u16>().map_err(|_| crate::TrF!("port invalide : « {} »", "invalid port: \"{}\"", P))?),
         None => (Rest, 8080),
     };
-    if Host.is_empty() || Port == 0 { return Err("adresse du proxy invalide (attendu : http://hôte:port)".into()); }
+    if Host.is_empty() || Port == 0 { return Err(crate::Tr!("adresse du proxy invalide (attendu : http://hôte:port)", "invalid proxy address (expected: http://host:port)").into()); }
     Ok(format!("{Host}:{Port}"))
 }
 
@@ -56,13 +56,13 @@ fn Blob(B: &[u8]) -> CRYPT_INTEGER_BLOB {
     CRYPT_INTEGER_BLOB { cbData: B.len() as u32, pbData: B.as_ptr() as *mut u8 }
 }
 
-/// Chiffre pour l'utilisateur Windows courant (hexadécimal, vide si vide)
+/// Encrypts for the current Windows user (hexadecimal, empty if empty)
 pub fn Protect(Plain: &str) -> Result<String, String> {
     if Plain.is_empty() { return Ok(String::new()); }
     unsafe {
         let mut Out = CRYPT_INTEGER_BLOB { cbData: 0, pbData: std::ptr::null_mut() };
         if CryptProtectData(&Blob(Plain.as_bytes()), std::ptr::null(), std::ptr::null(), std::ptr::null(), std::ptr::null(), 0, &mut Out) == 0 {
-            return Err(format!("chiffrement du mot de passe impossible ({})", GetLastError()));
+            return Err(crate::TrF!("chiffrement du mot de passe impossible ({})", "could not encrypt the password ({})", GetLastError()));
         }
         let Hex = std::slice::from_raw_parts(Out.pbData, Out.cbData as usize).iter().map(|b| format!("{b:02x}")).collect();
         LocalFree(Out.pbData as _);
@@ -76,7 +76,7 @@ pub fn Unprotect(Hex: &str) -> Result<String, String> {
     unsafe {
         let mut Out = CRYPT_INTEGER_BLOB { cbData: 0, pbData: std::ptr::null_mut() };
         if CryptUnprotectData(&Blob(&Bytes), std::ptr::null_mut(), std::ptr::null(), std::ptr::null(), std::ptr::null(), 0, &mut Out) == 0 {
-            return Err("mot de passe du proxy illisible (enregistré par un autre utilisateur Windows ?) : saisissez-le à nouveau".into());
+            return Err(crate::Tr!("mot de passe du proxy illisible (enregistré par un autre utilisateur Windows ?) : saisissez-le à nouveau", "unreadable proxy password (saved by another Windows user?): enter it again").into());
         }
         let S = String::from_utf8_lossy(std::slice::from_raw_parts(Out.pbData, Out.cbData as usize)).into_owned();
         LocalFree(Out.pbData as _);
@@ -105,24 +105,24 @@ impl Drop for Handle {
 fn WinErr(What: &str) -> String {
     let Code = unsafe { GetLastError() };
     let Detail = match Code {
-        12002 => "délai dépassé",
-        12007 => "nom de serveur introuvable (DNS)",
-        12029 => "connexion impossible (serveur ou proxy injoignable)",
-        12030 => "connexion interrompue",
-        12152 => "réponse invalide du serveur ou du proxy",
-        12167 => "script de configuration du proxy (PAC) introuvable",
-        12178 => "script de configuration du proxy (PAC) invalide",
-        12180 => "détection automatique du proxy (WPAD) sans résultat",
-        12175 | 12045 | 12044 => "certificat du serveur refusé par Windows",
-        12017 => "annulé",
+        12002 => crate::Tr!("délai dépassé", "timed out"),
+        12007 => crate::Tr!("nom de serveur introuvable (DNS)", "server name not found (DNS)"),
+        12029 => crate::Tr!("connexion impossible (serveur ou proxy injoignable)", "could not connect (server or proxy unreachable)"),
+        12030 => crate::Tr!("connexion interrompue", "connection interrupted"),
+        12152 => crate::Tr!("réponse invalide du serveur ou du proxy", "invalid response from the server or proxy"),
+        12167 => crate::Tr!("script de configuration du proxy (PAC) introuvable", "proxy configuration script (PAC) not found"),
+        12178 => crate::Tr!("script de configuration du proxy (PAC) invalide", "invalid proxy configuration script (PAC)"),
+        12180 => crate::Tr!("détection automatique du proxy (WPAD) sans résultat", "proxy auto-detection (WPAD) found nothing"),
+        12175 | 12045 | 12044 => crate::Tr!("certificat du serveur refusé par Windows", "server certificate rejected by Windows"),
+        12017 => crate::Tr!("annulé", "cancelled"),
         _ => "",
     };
-    if Detail.is_empty() { format!("{What} : erreur WinHTTP {Code}") } else { format!("{What} : {Detail} ({Code})") }
+    if Detail.is_empty() { crate::TrF!("{} : erreur WinHTTP {}", "{}: WinHTTP error {}", What, Code) } else { crate::TrF!("{} : {} ({})", "{}: {} ({})", What, Detail, Code) }
 }
 
-/// Réponse en cours de lecture (le corps se lit avec `Read`)
+/// Response being read (read the body with `Read`)
 pub struct Response {
-    // ordre de destruction : requête, connexion, session
+    // drop order: request, connection, session
     Request: Handle,
     _Connect: Handle,
     _Session: Handle,
@@ -134,17 +134,17 @@ impl Read for Response {
     fn read(&mut self, Buf: &mut [u8]) -> std::io::Result<usize> {
         let mut N = 0u32;
         if unsafe { WinHttpReadData(self.Request.0, Buf.as_mut_ptr() as _, Buf.len().min(u32::MAX as usize) as u32, &mut N) } == 0 {
-            return Err(std::io::Error::other(WinErr("lecture")));
+            return Err(std::io::Error::other(WinErr(crate::Tr!("lecture", "read"))));
         }
         Ok(N as usize)
     }
 }
 
 fn SplitUrl(Url: &str) -> Result<(bool, String, u16, String), String> {
-    let (Secure, Rest) = if let Some(R) = Url.strip_prefix("https://") { (true, R) } else if let Some(R) = Url.strip_prefix("http://") { (false, R) } else { return Err(format!("URL non prise en charge : {Url}")) };
+    let (Secure, Rest) = if let Some(R) = Url.strip_prefix("https://") { (true, R) } else if let Some(R) = Url.strip_prefix("http://") { (false, R) } else { return Err(crate::TrF!("URL non prise en charge : {}", "unsupported URL: {}", Url)) };
     let (HostPort, Path) = Rest.find('/').map(|i| (&Rest[..i], &Rest[i..])).unwrap_or((Rest, "/"));
     let (Host, Port) = match HostPort.rsplit_once(':') {
-        Some((H, P)) => (H, P.parse().map_err(|_| format!("port invalide dans {Url}"))?),
+        Some((H, P)) => (H, P.parse().map_err(|_| crate::TrF!("port invalide dans {}", "invalid port in {}", Url))?),
         None => (HostPort, if Secure { 443 } else { 80 }),
     };
     Ok((Secure, Host.to_string(), Port, Path.to_string()))
@@ -164,12 +164,12 @@ fn QueryString(Req: &Handle, Info: u32) -> Option<String> {
     (Done != 0).then(|| String::from_utf16_lossy(&Buf[..Len as usize / 2]))
 }
 
-/// GET en suivant les redirections, à travers le proxy choisi. `Timeout` : par étape (résolution, connexion, réception).
+/// GET following redirects, through the chosen proxy. `Timeout`: per step (resolve, connect, receive).
 pub fn Get(Url: &str, Proxy: &ProxySettings, Timeout: Duration) -> Result<Response, String> {
     let (Secure, Host, Port, Path) = SplitUrl(Url)?;
     let Agent = W(concat!("Kanto/", env!("CARGO_PKG_VERSION")));
     let (Access, Named) = match Proxy.Mode {
-        // paramètres de l'utilisateur (adresse, PAC, WPAD), Windows 8.1 et plus
+        // user settings (address, PAC, WPAD), Windows 8.1 and later
         ProxyMode::System => (WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, None),
         ProxyMode::None => (WINHTTP_ACCESS_TYPE_NO_PROXY, None),
         ProxyMode::Manual => (WINHTTP_ACCESS_TYPE_NAMED_PROXY, Some(W(&ParseManual(&Proxy.Url)?))),
@@ -180,85 +180,86 @@ pub fn Get(Url: &str, Proxy: &ProxySettings, Timeout: Duration) -> Result<Respon
         let Session = Handle(WinHttpOpen(Agent.as_ptr(), Access,
             Named.as_ref().map(|n| n.as_ptr()).unwrap_or(std::ptr::null()),
             if Named.is_some() { Bypass.as_ptr() } else { std::ptr::null() }, 0));
-        if Session.0.is_null() { return Err(WinErr("initialisation réseau")); }
+        if Session.0.is_null() { return Err(WinErr(crate::Tr!("initialisation réseau", "network initialization"))); }
         let Ms = Timeout.as_millis().min(i32::MAX as u128) as i32;
         WinHttpSetTimeouts(Session.0, Ms, Ms, Ms, Ms);
-        // authentification intégrée (Kerberos / NTLM) acceptée pour le proxy et les serveurs
+        // integrated authentication (Kerberos / NTLM) accepted for the proxy and servers
         let Policy = WINHTTP_AUTOLOGON_SECURITY_LEVEL_LOW;
         WinHttpSetOption(Session.0, WINHTTP_OPTION_AUTOLOGON_POLICY, &Policy as *const u32 as _, 4);
         let HostW = W(&Host);
         let Connect = Handle(WinHttpConnect(Session.0, HostW.as_ptr(), Port, 0));
-        if Connect.0.is_null() { return Err(WinErr("connexion")); }
+        if Connect.0.is_null() { return Err(WinErr(crate::Tr!("connexion", "connection"))); }
         let (Verb, PathW) = (W("GET"), W(&Path));
         let Request = Handle(WinHttpOpenRequest(Connect.0, Verb.as_ptr(), PathW.as_ptr(), std::ptr::null(), std::ptr::null(), std::ptr::null(), if Secure { WINHTTP_FLAG_SECURE } else { 0 }));
-        if Request.0.is_null() { return Err(WinErr("requête")); }
+        if Request.0.is_null() { return Err(WinErr(crate::Tr!("requête", "request"))); }
         let (UserW, PassW) = (W(&Proxy.User), W(&Password));
         let mut Tried = 0;
         loop {
-            if WinHttpSendRequest(Request.0, std::ptr::null(), 0, std::ptr::null(), 0, 0, 0) == 0 { return Err(WinErr("envoi")); }
-            if WinHttpReceiveResponse(Request.0, std::ptr::null_mut()) == 0 { return Err(WinErr("réponse")); }
+            if WinHttpSendRequest(Request.0, std::ptr::null(), 0, std::ptr::null(), 0, 0, 0) == 0 { return Err(WinErr(crate::Tr!("envoi", "send"))); }
+            if WinHttpReceiveResponse(Request.0, std::ptr::null_mut()) == 0 { return Err(WinErr(crate::Tr!("réponse", "response"))); }
             let Status = QueryNumber(&Request, WINHTTP_QUERY_STATUS_CODE).unwrap_or(0) as u32;
             if Status != 407 && Status != 401 {
                 let Length = QueryNumber(&Request, WINHTTP_QUERY_CONTENT_LENGTH);
                 return Ok(Response { Request, _Connect: Connect, _Session: Session, Status, Length });
             }
-            // 407 : le proxy demande une authentification
+            // 407: the proxy requires authentication
             let (mut Supported, mut First, mut Target) = (0u32, 0u32, 0u32);
             WinHttpQueryAuthSchemes(Request.0, &mut Supported, &mut First, &mut Target);
             let Scheme = [WINHTTP_AUTH_SCHEME_NEGOTIATE, WINHTTP_AUTH_SCHEME_NTLM, WINHTTP_AUTH_SCHEME_DIGEST, WINHTTP_AUTH_SCHEME_BASIC]
                 .into_iter().find(|s| Supported & s != 0);
             let Integrated = matches!(Scheme, Some(WINHTTP_AUTH_SCHEME_NEGOTIATE | WINHTTP_AUTH_SCHEME_NTLM));
-            let What = if Status == 407 { "proxy" } else { "serveur" };
+            let What = if Status == 407 { "proxy" } else { crate::Tr!("serveur", "server") };
             if Tried >= 2 || Scheme.is_none() || (Proxy.User.is_empty() && (!Integrated || Tried >= 1)) {
                 let Names = QueryString(&Request, WINHTTP_QUERY_PROXY_AUTHENTICATE).unwrap_or_default();
                 return Err(if Proxy.User.is_empty() {
-                    format!("le {What} demande un identifiant et un mot de passe (HTTP {Status}{}) : renseignez-les dans les réglages réseau",
+                    crate::TrF!("le {} demande un identifiant et un mot de passe (HTTP {}{}) : renseignez-les dans les réglages réseau",
+                        "the {} requires a user name and password (HTTP {}{}): enter them in the network settings", What, Status,
                         if Names.is_empty() { String::new() } else { format!(", {}", Names.split_whitespace().next().unwrap_or("")) })
                 } else {
-                    format!("identifiant ou mot de passe refusé par le {What} (HTTP {Status})")
+                    crate::TrF!("identifiant ou mot de passe refusé par le {} (HTTP {})", "user name or password rejected by the {} (HTTP {})", What, Status)
                 });
             }
             let (U, P) = if Proxy.User.is_empty() { (std::ptr::null(), std::ptr::null()) } else { (UserW.as_ptr(), PassW.as_ptr()) };
             let AuthTarget = if Status == 407 { WINHTTP_AUTH_TARGET_PROXY } else { WINHTTP_AUTH_TARGET_SERVER };
-            if WinHttpSetCredentials(Request.0, AuthTarget, Scheme.unwrap(), U, P, std::ptr::null_mut()) == 0 { return Err(WinErr("authentification")); }
+            if WinHttpSetCredentials(Request.0, AuthTarget, Scheme.unwrap(), U, P, std::ptr::null_mut()) == 0 { return Err(WinErr(crate::Tr!("authentification", "authentication"))); }
             Tried += 1;
         }
     }
 }
 
-/// Résumé des paramètres proxy de Windows pour l'utilisateur courant (affiché dans les réglages)
+/// Summary of the current user's Windows proxy settings (shown in the settings)
 pub fn DescribeSystem() -> String {
     unsafe {
         let mut C: WINHTTP_CURRENT_USER_IE_PROXY_CONFIG = std::mem::zeroed();
-        if WinHttpGetIEProxyConfigForCurrentUser(&mut C) == 0 { return "paramètres proxy de Windows illisibles".into(); }
+        if WinHttpGetIEProxyConfigForCurrentUser(&mut C) == 0 { return crate::Tr!("paramètres proxy de Windows illisibles", "could not read the Windows proxy settings").into(); }
         let (Pac, Fixed, Bypass) = (FromW(C.lpszAutoConfigUrl), FromW(C.lpszProxy), FromW(C.lpszProxyBypass));
         for P in [C.lpszAutoConfigUrl, C.lpszProxy, C.lpszProxyBypass] { if !P.is_null() { GlobalFree(P as _); } }
         let mut Parts = Vec::new();
         if let Some(P) = Pac { Parts.push(format!("script {P}")); }
         if let Some(F) = Fixed { Parts.push(format!("proxy {F}")); }
-        if C.fAutoDetect != 0 { Parts.push("détection automatique".into()); }
+        if C.fAutoDetect != 0 { Parts.push(crate::Tr!("détection automatique", "auto-detect").into()); }
         let _ = Bypass;
-        if Parts.is_empty() { "Windows : aucun proxy configuré (connexion directe)".into() } else { format!("Windows : {}", Parts.join(", ")) }
+        if Parts.is_empty() { crate::Tr!("Windows : aucun proxy configuré (connexion directe)", "Windows: no proxy configured (direct connection)").into() } else { crate::TrF!("Windows : {}", "Windows: {}", Parts.join(", ")) }
     }
 }
 
-/// URL de test : petit fichier hébergé au même endroit que les modèles (mêmes redirections)
+/// Test URL: small file hosted in the same place as the models (same redirects)
 pub const TEST_URL: &str = "https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v5.1.2.bin";
 
-/// Vérifie qu'un téléchargement passe avec ces réglages ; renvoie un message lisible
+/// Checks that a download works with these settings; returns a readable message
 pub fn Test(Proxy: &ProxySettings) -> Result<String, String> {
     let T0 = std::time::Instant::now();
     let mut R = Get(TEST_URL, Proxy, Duration::from_secs(15))?;
-    if R.Status != 200 { return Err(format!("réponse HTTP {} du serveur des modèles", R.Status)); }
+    if R.Status != 200 { return Err(crate::TrF!("réponse HTTP {} du serveur des modèles", "HTTP response {} from the model server", R.Status)); }
     let mut Buf = [0u8; 16384];
     let N = R.read(&mut Buf).map_err(|e| e.to_string())?;
-    if N == 0 { return Err("réponse vide du serveur des modèles".into()); }
+    if N == 0 { return Err(crate::Tr!("réponse vide du serveur des modèles", "empty response from the model server").into()); }
     let Route = match Proxy.Mode {
         ProxyMode::System => DescribeSystem(),
-        ProxyMode::None => "connexion directe".into(),
+        ProxyMode::None => crate::Tr!("connexion directe", "direct connection").into(),
         ProxyMode::Manual => format!("proxy {}", ParseManual(&Proxy.Url)?),
     };
-    Ok(format!("Connexion réussie en {} ms ({Route}).", T0.elapsed().as_millis()))
+    Ok(crate::TrF!("Connexion réussie en {} ms ({}).", "Connected in {} ms ({}).", T0.elapsed().as_millis(), Route))
 }
 
 #[cfg(test)]

@@ -34,32 +34,32 @@ jobs:
             .tools/build-dl
           key: whisper-${{ runner.os }}-${{ env.VULKAN_VERSION }}-${{ hashFiles('tools/setup.ps1') }}
 
-      - name: SDK Vulkan
+      - name: Vulkan SDK
         shell: pwsh
         run: |
           $Installer = "$env:RUNNER_TEMP\vulkan-sdk.exe"
           $SdkDir = "C:\VulkanSDK\$env:VULKAN_VERSION"
           Invoke-WebRequest "https://sdk.lunarg.com/sdk/download/$env:VULKAN_VERSION/windows/vulkan_sdk.exe" -OutFile $Installer
           $Process = Start-Process $Installer -Wait -PassThru -ArgumentList '--root', $SdkDir, '--accept-licenses', '--default-answer', '--confirm-command', 'install'
-          if ($Process.ExitCode -ne 0) { throw "installation du SDK Vulkan : $($Process.ExitCode)" }
+          if ($Process.ExitCode -ne 0) { throw "Vulkan SDK installation: $($Process.ExitCode)" }
           "VULKAN_SDK=$SdkDir" >> $env:GITHUB_ENV
           "$SdkDir\Bin" >> $env:GITHUB_PATH
 
-      - name: whisper.cpp et libclang
+      - name: whisper.cpp and libclang
         shell: pwsh
         run: ./tools/setup.ps1
 
-      - name: Dépendances npm
+      - name: npm dependencies
         working-directory: app
         run: npm ci
 
       - name: Tests
         run: cargo test -p kanto-core --release
 
-      - name: Version portable et MSI
+      - name: Portable version and MSI
         shell: pwsh
         run: |
-          # make-dist fixe puis retire lui-même CARGO_TARGET_DIR
+          # make-dist sets and then removes CARGO_TARGET_DIR itself
           ./tools/make-dist.ps1
           Get-ChildItem dist -File | Get-FileHash -Algorithm SHA256 |
             ForEach-Object { '{0}  {1}' -f $_.Hash.ToLower(), (Split-Path $_.Path -Leaf) } |
@@ -85,7 +85,7 @@ jobs:
         with:
           name: kanto
           path: dist
-      - name: Brouillon de release
+      - name: Draft release
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --draft --generate-notes --title "Kanto ${GITHUB_REF_NAME#v}"

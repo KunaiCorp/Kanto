@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 
-# Spike : insertion de texte (SendInput Unicode / presse-papier), fenêtres élevées, double Ctrl
+# Spike: text insertion (SendInput Unicode / clipboard), elevated windows, double Ctrl
 
 [dependencies.windows-sys]
 version = "0.61"

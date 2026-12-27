@@ -11,6 +11,6 @@ tauri-build.log
 /dist/
 /target-dist/
 __pycache__/
-# restes locaux de l'ancien spike (retiré du dépôt)
+# local leftovers of the old spike (removed from the repo)
 spike/
 tools/input-test/target/

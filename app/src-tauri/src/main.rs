@@ -1,17 +1,17 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #![allow(non_snake_case)]
-// Kanto : application zone de notification + HUD + réglages ; le moteur vit dans kanto_core
+// Kanto: notification area application + HUD + settings; the engine lives in kanto_core
 //
-// Variables d'environnement de développement :
-//   KANTO_MODELS        dossier des modèles (défaut : %LOCALAPPDATA%\Kanto\models)
-//   KANTO_FILE          rejoue ce WAV au lieu du micro (tests)
-//   KANTO_INSERT_CLASS  n'insère que dans les fenêtres de cette classe (tests)
-//   KANTO_AUTOSTART=1   démarre l'écoute dès les modèles chargés
-//   KANTO_EXIT_IDLE=1   quitte au retour au repos après une écoute (tests de bout en bout)
-//   KANTO_SETTINGS=1    ouvre les réglages au démarrage
-//   KANTO_NO_BENCH=1    pas de mini-bench automatique (tests)
-//   KANTO_VERSION=x.y.z  version simulée pour la recherche de mise à jour (tests)
-//   KANTO_MULTI_INSTANCE=1  autorise une 2e instance (tests à côté de l'instance de l'utilisateur)
+// Development environment variables:
+//   KANTO_MODELS        models folder (default: %LOCALAPPDATA%\Kanto\models)
+//   KANTO_FILE          replays this WAV instead of the microphone (tests)
+//   KANTO_INSERT_CLASS  inserts only into windows of this class (tests)
+//   KANTO_AUTOSTART=1   starts listening as soon as models are loaded
+//   KANTO_EXIT_IDLE=1   quits on returning to idle after listening (end-to-end tests)
+//   KANTO_SETTINGS=1    opens settings at startup
+//   KANTO_NO_BENCH=1    no automatic mini-benchmark (tests)
+//   KANTO_VERSION=x.y.z  simulated version for the update check (tests)
+//   KANTO_MULTI_INSTANCE=1  allows a 2nd instance (tests alongside the user's instance)
 
 mod commands;
 mod hud;
@@ -30,10 +30,10 @@ static APP: OnceLock<AppHandle> = OnceLock::new();
 static DICTATION: Mutex<Option<Dictation>> = Mutex::new(None);
 static SETTINGS: Mutex<Option<Settings>> = Mutex::new(None);
 static WAS_ACTIVE: AtomicBool = AtomicBool::new(false);
-/// écoute en cours, pour ne jouer le son qu'à son début (pas à chaque phrase)
+/// listening in progress, so the sound plays only at its start (not at each sentence)
 static LISTENING: AtomicBool = AtomicBool::new(false);
 static LAST_STATE: Mutex<State> = Mutex::new(State::Loading);
-/// dernière activité de l'écoute (début, parole, transcription), pour l'arrêt automatique
+/// last listening activity (start, speech, transcription), for automatic stop
 static LAST_ACTIVITY: Mutex<Option<std::time::Instant>> = Mutex::new(None);
 pub static BENCH_RUNNING: AtomicBool = AtomicBool::new(false);
 
@@ -45,9 +45,9 @@ struct BenchEvent {
     Label: Option<String>,
 }
 
-/// Mini-bench CPU / GPU (D18) dans un processus séparé (`kanto.exe --bench <dossier> <modèle>`) :
-/// n'ajoute pas une 3e copie du modèle à l'app, isole l'état ggml / Vulkan du moteur en service, et un
-/// blocage éventuel ne gèle pas l'app (délai de 3 min). Recharge le moteur si le choix change.
+/// CPU / GPU mini-benchmark (D18) in a separate process (`kanto.exe --bench <dir> <model>`):
+/// adds no 3rd copy of the model to the app, isolates ggml / Vulkan state from the live engine, and a
+/// possible hang does not freeze the app (3 min timeout). Reloads the engine if the choice changes.
 pub fn StartBench(App: &AppHandle) {
     if BENCH_RUNNING.swap(true, SeqCst) { return; }
     let S = CurrentSettings();
@@ -58,8 +58,8 @@ pub fn StartBench(App: &AppHandle) {
         use std::os::windows::process::CommandExt;
         let Before = S.ResolveGpu();
         let Emit = |Phase: &'static str, Label: Option<String>| { let _ = A.emit_to("settings", "bench", BenchEvent { Phase, Label }); };
-        // la mesure charge tout le processeur : jamais pendant une dictée (vu en test réel : 5 à 8 s par phrase).
-        // Attente de 10 s sans dictée ; si une dictée démarre pendant la mesure, elle est tuée et relancée plus tard.
+        // the benchmark loads the whole processor: never during a dictation (seen in real use: 5 to 8 s per sentence).
+        // Waits for 10 s without dictation; if a dictation starts during the benchmark, it is killed and rerun later.
         let Dictating = || !matches!(CurrentState(), State::Idle | State::Error | State::Loading);
         let mut Result: Option<kanto_core::bench::BenchResult> = None;
         for _Attempt in 0..20 {
@@ -75,7 +75,7 @@ pub fn StartBench(App: &AppHandle) {
             let Done = std::sync::Arc::new(AtomicBool::new(false));
             let Interrupted = std::sync::Arc::new(AtomicBool::new(false));
             let (D2, I2) = (Done.clone(), Interrupted.clone());
-            // surveillance : dictée démarrée → arrêt de la mesure ; mesure bloquée → arrêt au bout de 3 min
+            // watchdog: dictation started → stop the benchmark; benchmark hung → stop after 3 min
             std::thread::spawn(move || {
                 for _ in 0..1800 {
                     std::thread::sleep(std::time::Duration::from_millis(100));
@@ -91,18 +91,18 @@ pub fn StartBench(App: &AppHandle) {
             let _ = C.wait();
             Done.store(true, SeqCst);
             if Interrupted.load(SeqCst) && Result.is_none() {
-                eprintln!("mini-bench : interrompu par une dictée, reprise plus tard");
-                Emit("running", Some("en pause pendant la dictée".into()));
+                eprintln!("mini-bench: interrupted by a dictation, will resume later");
+                Emit("running", Some(kanto_core::Tr!("en pause pendant la dictée", "paused while you dictate").into()));
                 continue;
             }
             break;
         }
         match &Result {
             Some(R) => {
-                eprintln!("mini-bench : {:?} → {}", R.Entries.iter().map(|e| (e.Label.clone(), e.Ms)).collect::<Vec<_>>(), R.Chosen);
+                eprintln!("mini-bench: {:?} → {}", R.Entries.iter().map(|e| (e.Label.clone(), e.Ms)).collect::<Vec<_>>(), R.Chosen);
                 let _ = kanto_core::bench::Save(R);
             }
-            None => eprintln!("mini-bench : échec (processus de mesure interrompu)"),
+            None => eprintln!("mini-bench: failed (benchmark process interrupted)"),
         }
         BENCH_RUNNING.store(false, SeqCst);
         Emit("done", None);
@@ -111,7 +111,7 @@ pub fn StartBench(App: &AppHandle) {
     });
 }
 
-/// Mode `--bench <dossier> <modèle>` : mesure et écrit le résultat sur la sortie standard, sans interface
+/// `--bench <dir> <model>` mode: measures and writes the result to standard output, no interface
 fn BenchMode(Args: &[String]) -> ! {
     use std::io::Write;
     let Threads = std::thread::available_parallelism().map(|n| n.get() as i32).unwrap_or(4);
@@ -126,7 +126,7 @@ fn BenchMode(Args: &[String]) -> ! {
 
 pub fn Toggle() {
     if let Some(D) = DICTATION.lock().unwrap().as_ref() { D.Toggle(); return; }
-    // moteur absent (modèles manquants) : ouvrir les réglages
+    // engine absent (missing models): open the settings
     if let Some(A) = APP.get() { OpenSettings(A); }
 }
 
@@ -146,15 +146,27 @@ pub fn OpenSettings(App: &AppHandle) {
     }
 }
 
-/// (Re)crée le moteur avec les réglages courants ; sans modèles requis, reste en état d'erreur
+/// Applies the setting's language (D39): messages, dictation and commands, menu, title, then both windows
+pub fn ApplyLanguage(App: &AppHandle, Setting: &str) {
+    let L = kanto_core::i18n::Resolve(Setting);
+    let Changed = L != kanto_core::i18n::Current();
+    kanto_core::i18n::Set(L);
+    if let Some(W) = App.get_webview_window("settings") { let _ = W.set_title(kanto_core::Tr!("Kanto : réglages", "Kanto: settings")); }
+    if Changed {
+        tray::SetLanguage(App);
+        let _ = App.emit("lang", L.Code());
+    }
+}
+
+/// (Re)creates the engine with the current settings; without required models, stays in the error state
 pub fn Reload(App: &AppHandle) {
     let S = CurrentSettings();
     let Dir = S.ModelsDir();
-    // libère l'ancien moteur (et ses modèles) avant d'en charger un nouveau
+    // frees the old engine (and its models) before loading a new one
     *DICTATION.lock().unwrap() = None;
     let Missing = models::Missing(&Dir, &S.Model, S.PartialText);
     if !Missing.is_empty() {
-        let Detail = format!("Modèles à télécharger : {}", Missing.join(", "));
+        let Detail = kanto_core::TrF!("Modèles à télécharger : {}", "Models to download: {}", Missing.join(", "));
         OnEvent(App, Event::State { State: State::Error, Detail: Some(Detail) });
         return;
     }
@@ -175,33 +187,33 @@ fn OnEvent(App: &AppHandle, E: Event) {
             hud::OnState(*St);
             match St {
                 State::Listening if !LISTENING.swap(true, SeqCst) => {
-                    // posé avant que la session ne lise le micro (cet appel vient de son thread)
+                    // set before the session reads the microphone (this call comes from its thread)
                     let Volume = CurrentSettings().SoundVolume;
                     kanto_core::dictation::MUTE_MS.store(sound::MuteMs(Volume), SeqCst);
                     sound::Play(Volume);
                 }
-                // fin d'écoute, rechargement ou panne
+                // end of listening, reload or failure
                 State::Idle | State::Loading | State::Error => LISTENING.store(false, SeqCst),
                 _ => {}
             }
             if *St == State::Listening { WAS_ACTIVE.store(true, SeqCst); }
             if *St == State::Idle && std::env::var("KANTO_EXIT_IDLE").is_ok() && WAS_ACTIVE.load(SeqCst) {
                 let A = App.clone();
-                // laisse le temps au dernier texte d'être inséré
+                // leaves time for the last text to be inserted
                 std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_secs(4)); A.exit(0) });
             }
         }
         Event::Final { Text, Method, LatencyMs, .. } => {
-            eprintln!("final ({Method:?}, {LatencyMs} ms) : {Text}");
+            eprintln!("final ({Method:?}, {LatencyMs} ms): {Text}");
             hud::Poke(1500);
         }
-        Event::Error { Message } => { eprintln!("erreur : {Message}"); hud::Poke(5000) }
+        Event::Error { Message } => { eprintln!("error: {Message}"); hud::Poke(5000) }
         _ => {}
     }
-    // le HUD reçoit tout ; les réglages seulement l'état (pas le niveau micro, 15 fois par seconde)
+    // the HUD receives everything; settings only the state (not the mic level, 15 times per second)
     let _ = App.emit_to("hud", "hud", &E);
     if matches!(E, Event::State { .. }) { let _ = App.emit_to("settings", "engine", &E); }
-    // retour en direct dans les réglages (niveau, texte partiel, phrase insérée) : seulement fenêtre visible
+    // live feedback in the settings (level, partial text, inserted sentence): only if the window is visible
     else if matches!(E, Event::Level { .. } | Event::Partial { .. } | Event::Final { .. })
         && App.get_webview_window("settings").and_then(|W| W.is_visible().ok()).unwrap_or(false) {
         let _ = App.emit_to("settings", "live", &E);
@@ -212,63 +224,66 @@ fn main() {
     let Args: Vec<String> = std::env::args().skip(1).collect();
     if Args.len() == 3 && Args[0] == "--bench" { BenchMode(&Args[1..]); }
     let mut B = tauri::Builder::default();
-    // tests : une 2e instance isolée doit pouvoir tourner à côté de celle de l'utilisateur
+    // tests: an isolated 2nd instance must be able to run alongside the user's
     if std::env::var("KANTO_MULTI_INSTANCE").is_err() {
         B = B.plugin(tauri_plugin_single_instance::init(|App, _Argv, _Cwd| OpenSettings(App)));
     }
     B
         .invoke_handler(tauri::generate_handler![
-            commands::get_settings, commands::save_settings, commands::get_models, commands::list_mics,
+            commands::get_settings, commands::ui_language, commands::save_settings, commands::get_models, commands::list_mics,
             commands::download_model, commands::cancel_download, commands::delete_model, commands::open_models_dir,
             commands::engine_state, commands::hud_layout, commands::reset_hud_positions, commands::get_acceleration, commands::run_bench, commands::preview_sound,
             commands::test_proxy, commands::system_proxy, commands::update_status, commands::check_update, commands::open_release_page,
         ])
         .setup(|App| {
-            // après le contrôle d'instance unique : jamais pendant qu'une autre instance utilise les dossiers
+            // after the single-instance check: never while another instance is using the folders
             kanto_core::settings::MigrateLegacyDirs();
             let Handle = App.handle().clone();
             let _ = APP.set(Handle.clone());
+            let mut S = Settings::Load();
+            S.Validate();
+            // before creating the menu: its labels follow the language
+            kanto_core::i18n::Set(kanto_core::i18n::Resolve(&S.Language));
             hud::Init(&Handle)?;
             tray::Init(&Handle)?;
-            // la croix des réglages masque la fenêtre (l'application reste dans la zone de notification)
+            ApplyLanguage(&Handle, &S.Language);
+            // the settings close button hides the window (the application stays in the notification area)
             if let Some(W) = Handle.get_webview_window("settings") {
                 let W2 = W.clone();
                 W.on_window_event(move |E| if let WindowEvent::CloseRequested { api, .. } = E { api.prevent_close(); let _ = W2.hide(); });
             }
 
-            let mut S = Settings::Load();
-            S.Validate();
             let Shortcut = S.Shortcut;
             kanto_core::text::SetVocabulary(S.Vocabulary());
             *SETTINGS.lock().unwrap() = Some(S.clone());
 
             kanto_core::hotkey::Install(Toggle)?;
-            if let Err(E) = kanto_core::hotkey::SetShortcut(Shortcut) { eprintln!("raccourci : {E}"); }
+            if let Err(E) = kanto_core::hotkey::SetShortcut(Shortcut) { eprintln!("shortcut: {E}"); }
             Reload(&Handle);
             if std::env::var("KANTO_MULTI_INSTANCE").is_err() {
                 autostart::RefreshPath();
                 updates::Watch(Handle.clone());
             }
-            // arrêt automatique : écoute sans aucune parole depuis AutoStopSec secondes (0 = jamais)
+            // automatic stop: listening with no speech at all for AutoStopSec seconds (0 = never)
             std::thread::spawn(|| loop {
                 std::thread::sleep(std::time::Duration::from_secs(1));
                 let Secs = CurrentSettings().AutoStopSec as u64;
                 if Secs == 0 || CurrentState() != State::Listening { continue; }
                 let Idle = LAST_ACTIVITY.lock().unwrap().map(|T| T.elapsed().as_secs()).unwrap_or(0);
-                if Idle >= Secs { eprintln!("arrêt automatique : {Secs} s sans parole"); Toggle(); }
+                if Idle >= Secs { eprintln!("automatic stop: {Secs} s without speech"); Toggle(); }
             });
             if S.NeedsBench() && std::env::var("KANTO_NO_BENCH").is_err() {
-                // laisse le moteur se charger d'abord ; la dictée reste utilisable pendant la mesure
+                // let the engine load first; dictation remains usable during the benchmark
                 let H3 = Handle.clone();
                 StartBench(&H3);
             }
             let FirstRun = !models::Missing(&S.ModelsDir(), &S.Model, S.PartialText).is_empty();
             if FirstRun || std::env::var("KANTO_SETTINGS").is_ok() { OpenSettings(&Handle); }
             if std::env::var("KANTO_AUTOSTART").is_ok() {
-                if let Some(D) = DICTATION.lock().unwrap().as_ref() { D.Start(); } // traité dès la fin du chargement
+                if let Some(D) = DICTATION.lock().unwrap().as_ref() { D.Start(); } // handled once loading completes
             }
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("démarrage de Kanto");
+        .expect("Kanto startup");
 }

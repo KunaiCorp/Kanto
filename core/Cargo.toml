@@ -1,10 +1,10 @@
 [package]
 name = "kanto-core"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2021"
 publish = false
 license = "AGPL-3.0-only"
-description = "Cœur de Kanto : audio, VAD Silero en flux, whisper.cpp, commandes, insertion, double Ctrl"
+description = "Kanto core: audio, streaming Silero VAD, whisper.cpp, commands, insertion, double Ctrl"
 
 [lib]
 name = "kanto_core"
@@ -20,6 +20,7 @@ sha2 = "0.11"
 version = "0.61"
 features = [
   "Win32_Foundation",
+  "Win32_Globalization",
   "Win32_Graphics_Gdi",
   "Win32_Networking_WinHttp",
   "Win32_Security",

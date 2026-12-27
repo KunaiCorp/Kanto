@@ -1,5 +1,5 @@
-// Sources audio : micro par défaut (WASAPI via cpal) ou fichier WAV rejoué en temps réel (tests)
-// Sortie commune : blocs de 512 échantillons f32, 16 kHz mono
+// Audio sources: default microphone (WASAPI via cpal) or a WAV file replayed in real time (tests)
+// Common output: blocks of 512 f32 samples, 16 kHz mono
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::Sender;
@@ -8,10 +8,10 @@ use std::time::{Duration, Instant};
 pub const CHUNK: usize = 512;
 pub const RATE: u32 = 16_000;
 
-/// Discontinuités WASAPI (paquets perdus) hors première seconde
+/// WASAPI discontinuities (lost packets) after the first second
 pub static XRUNS: AtomicU32 = AtomicU32::new(0);
 
-/// Rééchantillonneur simple : passe-bas un pôle + interpolation linéaire
+/// Simple resampler: one-pole low-pass + linear interpolation
 pub struct Resampler {
     Ratio: f64,
     Pos: f64,
@@ -44,7 +44,7 @@ impl Resampler {
 }
 
 pub fn ReadWav(Path: &str) -> Result<Vec<f32>, String> {
-    let mut R = hound::WavReader::open(Path).map_err(|e| format!("{Path} : {e}"))?;
+    let mut R = hound::WavReader::open(Path).map_err(|e| format!("{Path}: {e}"))?;
     let S = R.spec();
     let Raw: Vec<f32> = match S.sample_format {
         hound::SampleFormat::Int => R.samples::<i32>().map(|v| v.unwrap_or(0) as f32 / (1i64 << (S.bits_per_sample - 1)) as f32).collect(),
@@ -61,7 +61,7 @@ pub fn ReadWav(Path: &str) -> Result<Vec<f32>, String> {
     Ok(Out)
 }
 
-/// Rejoue un fichier au rythme du temps réel, suivi de 2 s de silence ; ferme le canal à la fin
+/// Replays a file at real-time pace, followed by 2 s of silence; closes the channel at the end
 pub fn StartFile(Path: &str, Tx: Sender<Vec<f32>>) -> Result<(), String> {
     let mut S = ReadWav(Path)?;
     S.extend(std::iter::repeat(0.0).take(2 * RATE as usize));
@@ -91,16 +91,16 @@ fn DeviceName(D: &cpal::Device) -> String {
     D.description().map(|d| format!("{d}")).unwrap_or_else(|_| "?".into())
 }
 
-/// Noms des entrées audio disponibles (pour les réglages)
+/// Names of the available audio inputs (for the settings)
 pub fn ListMics() -> Vec<String> {
     cpal::default_host().input_devices().map(|it| it.map(|d| DeviceName(&d)).collect()).unwrap_or_default()
 }
 
-/// Micro `Name` (ou par défaut si absent / introuvable). Le flux n'est pas Send : le créer et le libérer sur le même thread.
+/// Microphone `Name` (or the default one if absent / not found). The stream is not Send: create and drop it on the same thread.
 pub fn StartMic(Tx: Sender<Vec<f32>>, BufferMs: u32, Name: Option<&str>) -> Result<(cpal::Stream, MicInfo), String> {
     let Host = cpal::default_host();
     let Chosen = Name.and_then(|n| Host.input_devices().ok()?.find(|d| DeviceName(d) == n));
-    let Dev = match Chosen { Some(D) => D, None => Host.default_input_device().ok_or("aucun micro par défaut")? };
+    let Dev = match Chosen { Some(D) => D, None => Host.default_input_device().ok_or(crate::Tr!("aucun micro par défaut", "no default microphone"))? };
     let Name = DeviceName(&Dev);
     let Cfg = Dev.default_input_config().map_err(|e| e.to_string())?;
     let Info = MicInfo { Name, Rate: Cfg.sample_rate() };
@@ -116,10 +116,10 @@ pub fn StartMic(Tx: Sender<Vec<f32>>, BufferMs: u32, Name: Option<&str>) -> Resu
     };
     let Started = Instant::now();
     let OnErr = move |e: cpal::Error| {
-        // le pilote Realtek marque le 1er paquet après Start comme discontinu (aucun échantillon manquant)
+        // the Realtek driver flags the 1st packet after Start as discontinuous (no sample missing)
         if Started.elapsed() < Duration::from_secs(1) { return; }
         let N = XRUNS.fetch_add(1, Ordering::SeqCst) + 1;
-        if N == 1 || N % 50 == 0 { eprintln!("micro : {e} (total {N})"); }
+        if N == 1 || N % 50 == 0 { eprintln!("microphone: {e} (total {N})"); }
     };
     let mut Sc: cpal::StreamConfig = Cfg.clone().into();
     if BufferMs > 0 {
@@ -134,7 +134,7 @@ pub fn StartMic(Tx: Sender<Vec<f32>>, BufferMs: u32, Name: Option<&str>) -> Resu
             let M: Vec<f32> = D.chunks(Ch).map(|c| c.iter().map(|v| *v as f32 / 32768.0).sum::<f32>() / Ch as f32).collect();
             Push(&M);
         }, OnErr, None),
-        F => return Err(format!("format micro non géré : {F:?}")),
+        F => return Err(crate::TrF!("format micro non géré : {:?}", "unsupported microphone format: {:?}", F)),
     }.map_err(|e| e.to_string())?;
     Stream.play().map_err(|e| e.to_string())?;
     Ok((Stream, Info))

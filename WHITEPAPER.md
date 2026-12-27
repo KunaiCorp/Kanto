@@ -1,260 +1,274 @@
-# Kanto : whitepaper de développement
+# Kanto: development whitepaper
 
-> Document vivant. Statut : **D1 à D38 validés ; version 1.1.0 (portable et MSI)** (25/12/2026).
+> Living document. Status: **D1 to D39 validated; version 1.2.0 (portable and MSI)** (27/12/2026).
 
-## 1. Vision et périmètre
+## 1. Vision and scope
 
-Application Windows qui fait tourner la **reconnaissance vocale en local** (Parakeet par défaut, Whisper au choix) (aucun envoi réseau) et s'affiche sous forme de **HUD** discret au-dessus des autres fenêtres. Un raccourci global déclenche la dictée ; le texte reconnu est **inséré dans la fenêtre qui a le focus**, quelle qu'elle soit (navigateur, VS Code, Teams, terminal, Office…).
+Windows application that runs **speech recognition locally** (Parakeet by default, Whisper optional) (nothing sent over the network) and shows up as a discreet **HUD** above other windows. A global shortcut triggers dictation; the recognized text is **inserted into the window that has focus**, whatever it is (browser, VS Code, Teams, terminal, Office…).
 
-### 1.1 Objectifs
-- Speech-to-text 100 % local, utilisable dans n'importe quelle application.
-- HUD qui ne vole jamais le focus de la fenêtre cible.
-- Latence perçue faible (texte disponible < ~1 s après la fin de la parole sur les modèles adaptés au matériel).
-- Français en priorité, multilingue possible.
+### 1.1 Goals
+- 100% local speech-to-text, usable in any application.
+- A HUD that never steals focus from the target window.
+- Low perceived latency (text available < ~1 s after the end of speech on models suited to the hardware).
+- French first, multilingual possible.
 
-### 1.2 Hors périmètre (à confirmer)
-- Transcription de fichiers audio/vidéo longs.
-- Traduction, résumé (v2 éventuelle).
+### 1.2 Out of scope (to be confirmed)
+- Transcription of long audio/video files.
+- Translation, summarization (possible v2).
 
 ## 2. Architecture
 
-**Stack (D2)** : Tauri 2. Cœur Rust (audio, VAD, inférence, raccourcis, insertion, API Win32 via `windows`/`windows-sys`), UI du HUD en TypeScript dans WebView2 (présent nativement sur Windows 10/11). Binaire visé ~10 Mo hors modèles.
+**Stack (D2)**: Tauri 2. Rust core (audio, VAD, inference, shortcuts, insertion, Win32 API through `windows`/`windows-sys`), HUD UI in TypeScript in WebView2 (natively present on Windows 10/11). Target binary ~10 MB excluding models.
 
-Composants (D7–D11 validés) :
+Components (D7–D11 validated):
 
-| Composant | Rôle | Implémentation proposée | Phase |
+| Component | Role | Proposed implementation | Phase |
 |---|---|---|---|
-| Capture audio | Micro → PCM 16 kHz mono | WASAPI (crate `cpal` ou appel natif), rééchantillonnage interne | MVP |
-| VAD | Découpe début/fin de parole | Silero VAD intégré à whisper.cpp (modèle GGML ~1 Mo) | MVP |
-| Inférence | Segment audio → texte | whisper.cpp (moteurs parakeet et whisper, D22, D30), threads dédiés, modèle chargé en mémoire | MVP |
-| Insertion | Texte → fenêtre au premier plan | `SendInput` Unicode / presse-papier (D5) | MVP |
-| Raccourcis | Activer / couper l'écoute | `RegisterHotKey` (bascule) ; hook clavier bas niveau si push-to-talk ajouté | MVP |
-| HUD | État, niveau micro, texte partiel | Vue 3 + TS (D9), fenêtre Tauri transparente, toujours au-dessus, `WS_EX_NOACTIVATE` + `WS_EX_TOOLWINDOW` (ne vole pas le focus, absente de la barre des tâches) | MVP |
-| Zone de notification | Menu, réglages, quitter | Tray icon Tauri | MVP |
-| Gestion des modèles | Téléchargement, vérification, choix | Téléchargement HTTPS (Hugging Face `ggml-*`), SHA-256 vérifié, `%LOCALAPPDATA%\Kanto\models` | MVP |
-| Réglages | Langue, modèle, raccourci, seuils VAD | Fenêtre de réglages Tauri, JSON dans `%APPDATA%\Kanto` | MVP |
+| Audio capture | Microphone → 16 kHz mono PCM | WASAPI (`cpal` crate or native call), internal resampling | MVP |
+| VAD | Detects start/end of speech | Silero VAD built into whisper.cpp (~1 MB GGML model) | MVP |
+| Inference | Audio segment → text | whisper.cpp (parakeet and whisper engines, D22, D30), dedicated threads, model loaded in memory | MVP |
+| Insertion | Text → foreground window | `SendInput` Unicode / clipboard (D5) | MVP |
+| Shortcuts | Start / stop listening | `RegisterHotKey` (toggle); low-level keyboard hook if push-to-talk is added | MVP |
+| HUD | State, microphone level, partial text | Vue 3 + TS (D9), transparent Tauri window, always on top, `WS_EX_NOACTIVATE` + `WS_EX_TOOLWINDOW` (does not steal focus, absent from the taskbar) | MVP |
+| Notification area | Menu, settings, quit | Tauri tray icon | MVP |
+| Model management | Download, verification, choice | HTTPS download (Hugging Face `ggml-*`), SHA-256 verified, `%LOCALAPPDATA%\Kanto\models` | MVP |
+| Settings | Language, model, shortcut, VAD thresholds | Tauri settings window, JSON in `%APPDATA%\Kanto` | MVP |
 
-État (1.1.0) : tous les composants ci-dessus sont en place, ainsi que le mini-bench (D18), la capsule déplaçable (D16), le proxy (D27), l'installeur (D29), le son de début d'écoute (D31), l'arrêt automatique (D33), le lancement à l'ouverture de session (D34) les animations de l'interface (D35), le dictionnaire (D36), les commandes personnalisées (D37) et l'avis de mise à jour (D38).
+State (1.2.0): all the components above are in place, as well as the mini-benchmark (D18), the movable capsule (D16), the proxy (D27), the installer (D29), the listening start sound (D31), automatic stop (D33), launch at sign-in (D34), the interface animations (D35), the dictionary (D36), custom commands (D37) the update notice (D38) and the French / English interface (D39).
 
-Vérifications : `cargo test --release -p kanto -p kanto-core` (28 tests, plus un test réseau ignoré par défaut) ; `tools/e2e-app.py` (WAV à la place du micro : texte reçu par la fenêtre cible identique au document attendu, commandes comprises, focus conservé) ; `tools/e2e-settings.mjs` (premier lancement, téléchargement, enregistrement, moteur prêt).
+Checks: `cargo test --release -p kanto -p kanto-core` (28 tests, plus one network test ignored by default); `tools/e2e-app.py` (WAV instead of the microphone: text received by the target window identical to the expected document, commands included, focus kept); `tools/e2e-settings.mjs` (first launch, download, save, engine ready).
 
-Flux (mode mains libres, D4 + D7) : raccourci → écoute active → VAD Silero détecte une phrase (texte partiel affiché dans le HUD pendant la parole) → fin de parole (silence ~700 ms, réglable) → inférence → filtre anti-hallucination → dictionnaire (§ 7.2) → commandes vocales (§ 7.1, § 7.2) → insertion dans la fenêtre au premier plan → retour à l'écoute.
+Flow (hands-free mode, D4 + D7): shortcut → listening active → Silero VAD detects a sentence (partial text shown in the HUD while speaking) → end of speech (~700 ms of silence, adjustable) → inference → anti-hallucination filter → dictionary (§ 7.2) → voice commands (§ 7.1, § 7.2) → insertion into the foreground window → back to listening.
 
 
-## 3. Moteur de reconnaissance
+## 3. Recognition engine
 
-### 3.0 Moteur actuel (D30)
+### 3.0 Current engine (D30)
 
-**Parakeet TDT 0.6B v3** (q8_0, 669 Mo), exécuté par le moteur parakeet de whisper.cpp 1.9.6, sert au texte final et au texte partiel : les poids sont chargés une fois, chaque usage a son état de calcul. Sur le poste de dev (CPU), 0,3 à 0,6 s par phrase dictée ; l'iGPU y est 2 à 3 fois plus lent que le CPU. La langue est détectée par le modèle et ne peut pas être imposée. Les modèles Whisper (Base, Small, Large v3 Turbo) restent au choix, en français, avec le texte partiel produit par Base.
+**Parakeet TDT 0.6B v3** (q8_0, 669 MB), run by the parakeet engine of whisper.cpp 1.9.6, is used for both the final text and the partial text: the weights are loaded once, each use has its own compute state. On the development machine (CPU), 0.3 to 0.6 s per dictated sentence; the iGPU is 2 to 3 times slower than the CPU there. The language is detected by the model and cannot be forced. The Whisper models (Base, Small, Large v3 Turbo) remain available, in the application language (D39), with the partial text produced by Base.
 
-La suite de la section retrace les mesures et les décisions prises avec Whisper.
+The rest of this section retraces the measurements and decisions made with Whisper.
 
-**D3** (liaison précisée par D22) : whisper.cpp, modèles GGML quantifiés. Backends détectés au démarrage : CUDA (NVIDIA) > Vulkan (iGPU / GPU AMD / Intel) > CPU AVX2. Le choix du modèle par défaut se fera sur mesure (spike) et non sur estimation.
+**D3** (binding clarified by D22): whisper.cpp, quantized GGML models. Backends detected at startup: CUDA (NVIDIA) > Vulkan (iGPU / AMD / Intel GPU) > AVX2 CPU. The default model will be chosen from measurements (spike), not estimates.
 
-Risque connu : Whisper « hallucine » sur du silence ou du bruit (« Sous-titres réalisés par… », « Merci d'avoir regardé »). Parade : ne transcrire que les segments validés par le VAD + liste de phrases parasites filtrées + seuil `no_speech_prob`.
+Known risk: Whisper "hallucinates" on silence or noise (« Sous-titres réalisés par… » ("Subtitles by…"), « Merci d'avoir regardé » ("Thanks for watching")). Countermeasure: only transcribe segments validated by the VAD + a list of filtered parasitic phrases + a `no_speech_prob` threshold.
 
-### 3.1 Matériel de référence (poste de dev)
-| Élément | Valeur |
+### 3.1 Reference hardware (development machine)
+| Item | Value |
 |---|---|
-| CPU | Intel Core i5-10400H (4 cœurs / 8 threads, AVX2) |
-| GPU | Intel UHD Graphics (iGPU), pas de GPU NVIDIA |
-| RAM | 32 Go |
+| CPU | Intel Core i5-10400H (4 cores / 8 threads, AVX2) |
+| GPU | Intel UHD Graphics (iGPU), no NVIDIA GPU |
+| RAM | 32 GB |
 
-### 3.2 Mesures du spike (détail et reproduction : `spike/README.md`, dans l'historique Git, tag `v0.3.0`)
+### 3.2 Spike measurements (details and reproduction: `spike/README.md`, in Git history, tag `v0.3.0`)
 
-Phrases de 4 à 6,4 s (voix de synthèse française), modèle déjà chargé, CPU 8 threads :
+Sentences of 4 to 6.4 s (synthetic French voice), model already loaded, CPU 8 threads:
 
-| Modèle | Latence par phrase (`-ac 384`, greedy) | WER | Verdict sur ce poste |
+| Model | Latency per sentence (`-ac 384`, greedy) | WER | Verdict on this machine |
 |---|---|---|---|
-| base (141 Mo) | 0,42 s | 6 à 11 % | rapide, erreurs visibles |
-| **small (465 Mo)** | **1,30 s** | 5,9 % | **meilleur compromis** |
-| medium-q5_0 | 5,2 s (`-ac 512`) | 3,6 à 4,7 % | trop lent |
-| large-v3-turbo-q8_0 | 6,3 s (`-ac 512`) | 1,5 à 3,6 % | trop lent ici, cible des PC avec GPU dédié |
+| base (141 MB) | 0.42 s | 6 to 11% | fast, visible errors |
+| **small (465 MB)** | **1.30 s** | 5.9% | **best trade-off** |
+| medium-q5_0 | 5.2 s (`-ac 512`) | 3.6 to 4.7% | too slow |
+| large-v3-turbo-q8_0 | 6.3 s (`-ac 512`) | 1.5 to 3.6% | too slow here, target for PCs with a dedicated GPU |
 
-Constats :
-- Le contexte audio réduit (`audio_ctx` calculé sur la durée du segment) et le décodage greedy divisent la latence par 4 (small : 5,6 s → 1,3 s) sans perte mesurée.
-- Vulkan sur l'iGPU Intel UHD est **plus lent** que le CPU (small 1,86 s contre 1,75 s ; turbo 8,9 s contre 6,3 s) : la présence d'un GPU ne suffit pas pour le choisir.
-- Les modèles q5 sont plus lents que f16 / q8 sur ce CPU (déquantification) ; seul leur poids est plus faible.
-- Silero VAD supprime l'hallucination « [Musique] » produite sur 12 s de bruit, et découpe correctement 5 phrases séparées de 1,2 s.
-- Latence perçue estimée sur ce poste : fin de parole + 0,7 s (silence VAD) + 1,3 s (small) ≈ **2 s** avant insertion. À confirmer avec la voix réelle au micro.
+Findings:
+- Reduced audio context (`audio_ctx` computed from the segment duration) and greedy decoding divide latency by 4 (small: 5.6 s → 1.3 s) with no measured loss.
+- Vulkan on the Intel UHD iGPU is **slower** than the CPU (small 1.86 s vs 1.75 s; turbo 8.9 s vs 6.3 s): the presence of a GPU is not enough to choose it.
+- q5 models are slower than f16 / q8 on this CPU (dequantization); only their size is smaller.
+- Silero VAD removes the « [Musique] » ("[Music]") hallucination produced on 12 s of noise, and correctly splits 5 sentences separated by 1.2 s.
+- Estimated perceived latency on this machine: end of speech + 0.7 s (VAD silence) + 1.3 s (small) ≈ **2 s** before insertion. To be confirmed with a real voice on a microphone.
 
-### 3.3 Pipeline en processus (spike phase 2, détail : `spike/README.md`, dans l'historique Git)
+### 3.3 In-process pipeline (spike phase 2, details: `spike/README.md`, in Git history)
 
-Mesuré de bout en bout sur fichier rejoué en temps réel (voix de synthèse) : **1,8 s entre la fin de parole et le texte inséré** (700 ms de silence + 1,1 s d'inférence small) ; partiels base à 250–370 ms (+40 ms sur le final) ; VAD 0,46 ms par trame de 32 ms ; insertion de bout en bout identique au texte produit, commandes comprises.
+Measured end to end on a file replayed in real time (synthetic voice): **1.8 s between the end of speech and the inserted text** (700 ms of silence + 1.1 s of small inference); base partials at 250–370 ms (+40 ms on the final); VAD 0.46 ms per 32 ms frame; end-to-end insertion identical to the produced text, commands included.
 
-**D22 (validé, précise D3)** : liaison directe à whisper.cpp (DLL, bindings bindgen sur `whisper.h`) au lieu de whisper-rs : whisper-rs 0.16 embarque whisper.cpp 1.8.3, sans VAD en flux (`whisper_vad_detect_speech_no_reset`) ni les corrections récentes. Le build whisper.cpp (CPU + Vulkan) devient une étape du build de l'app.
+**D22 (validated, clarifies D3)**: direct binding to whisper.cpp (DLL, bindgen bindings on `whisper.h`) instead of whisper-rs: whisper-rs 0.16 bundles whisper.cpp 1.8.3, without streaming VAD (`whisper_vad_detect_speech_no_reset`) or recent fixes. The whisper.cpp build (CPU + Vulkan) becomes a step of the app build.
 
-**D23 (validé)** : garde-fous d'inférence : `audio_ctx` plancher 384 trames, `max_tokens` = 10 par seconde d'audio + 10, réduction des répétitions dans le texte. Sans eux : partiels de 1,3 s en boucle, un final de 8,6 s sur un segment de 1,2 s, commandes répétées.
+**D23 (validated)**: inference safeguards: `audio_ctx` floor of 384 frames, `max_tokens` = 10 per second of audio + 10, reduction of repetitions in the text. Without them: 1.3 s partials in a loop, an 8.6 s final on a 1.2 s segment, repeated commands.
 
-**D17 (validé, remplacé par D30 pour le modèle par défaut)** : modèle par défaut `small` (f16), CPU, tous les threads logiques, décodage greedy, `audio_ctx` = durée du segment × 50 + 64 trames ; `base` proposé comme mode « rapide » ; `large-v3-turbo-q8_0` pour les machines équipées d'un GPU dédié.
+**D17 (validated, replaced by D30 for the default model)**: default model `small` (f16), CPU, all logical threads, greedy decoding, `audio_ctx` = segment duration × 50 + 64 frames; `base` offered as a "fast" mode; `large-v3-turbo-q8_0` for machines with a dedicated GPU.
 
-**D18 (validé, précise D3)** : le backend est choisi par un mini-bench (une phrase de référence, ~5 s) au premier lancement et à chaque changement de GPU détecté : CPU et chaque GPU disponible, le plus rapide gagne. L'ordre CUDA > Vulkan > CPU ne sert qu'à départager les égalités.
+**D18 (validated, clarifies D3)**: the backend is chosen by a mini-benchmark (one reference sentence, ~5 s) on first launch and whenever a GPU change is detected: CPU and every available GPU, the fastest wins. The CUDA > Vulkan > CPU order is only used to break ties.
 
-**D19 (validé, précise D14)** : sur ce poste, relancer `small` chaque seconde pour le texte partiel est impossible (1,3 s par passe). Proposition : texte partiel produit par `base` (0,42 s) en priorité basse, jamais devant la transcription finale ; désactivé automatiquement si le bench du premier lancement donne `base` > 0,5 × temps réel.
+**D19 (validated, clarifies D14)**: on this machine, rerunning `small` every second for the partial text is impossible (1.3 s per pass). Proposal: partial text produced by `base` (0.42 s) at low priority, never ahead of the final transcription; automatically disabled if the first-launch benchmark gives `base` > 0.5 × real time.
 
-## 4. Capture audio
+## 4. Audio capture
 
-Micro par défaut de Windows ou micro choisi, lu par WASAPI (`cpal`). Le signal est ramené en mono 16 kHz (passe-bas puis interpolation linéaire) et découpé en blocs de 512 échantillons (32 ms) pour le VAD. Le flux n'est ouvert que pendant l'écoute. Segmentation : 320 ms conservées avant le début de parole, fin après la pause réglée (700 ms), segment coupé à 28 s, moins de 250 ms de voix ignoré. Quand le son de début est actif, son intervalle est ignoré (D31).
+Default Windows microphone or chosen microphone, read through WASAPI (`cpal`). The signal is downmixed to 16 kHz mono (low-pass then linear interpolation) and split into blocks of 512 samples (32 ms) for the VAD. The stream is only open while listening. Segmentation: 320 ms kept before the start of speech, end after the configured pause (700 ms), segment cut at 28 s, less than 250 ms of voice ignored. When the start sound is on, its interval is ignored (D31).
 
 ## 5. HUD (interface)
 
-Charte : Windows 11 natif (Fluent) : Segoe UI Variable, surfaces Mica/flyout, rayon 8 px, couleur d'accent Windows, thème clair/sombre suivi du système. Le HUD ne prend jamais le focus (§ 2).
+Design guidelines: native Windows 11 (Fluent): Segoe UI Variable, Mica/flyout surfaces, 8 px radius, Windows accent color, light/dark theme following the system. The HUD never takes focus (§ 2).
 
-États à représenter : repos (écoute coupée), écoute, parole détectée (niveau micro + texte partiel), transcription, inséré, fenêtre administrateur (Ctrl+V), erreur (micro absent).
+States to represent: idle (not listening), listening, speech detected (microphone level + partial text), transcribing, inserted, administrator window (Ctrl+V), error (no microphone).
 
-Maquette cliquable (`mockups/hud-v1.html`, dans l'historique Git) (démo scriptée, aucune transcription réelle). Trois directions :
+Clickable mockup (`mockups/hud-v1.html`, in Git history) (scripted demo, no real transcription). Three directions:
 
-| Direction | Principe | Au repos |
+| Direction | Principle | Idle |
 |---|---|---|
-| A · Capsule | Pilule centrée au-dessus de la barre des tâches : état, niveau, texte partiel sur une ligne | Pastille micro |
-| B · Au curseur | Bulle sous le caret de la fenêtre cible (UI Automation, repli souris) | Rien (icône zone de notification) |
-| C · Bord + panneau | Liseré en haut de l'écran + panneau en coin avec historique des phrases insérées | Panneau réduit |
+| A · Capsule | Pill centered above the taskbar: state, level, partial text on one line | Microphone dot |
+| B · At the cursor | Bubble under the target window's caret (UI Automation, mouse fallback) | Nothing (notification area icon) |
+| C · Edge + panel | Thin border at the top of the screen + corner panel with the history of inserted sentences | Reduced panel |
 
-Point technique : whisper.cpp ne diffuse pas de résultat partiel en continu. Le texte partiel s'obtient en relançant l'inférence sur le tampon en cours toutes les ~1 s ; coût CPU à mesurer pendant le spike.
+Technical point: whisper.cpp does not stream partial results continuously. Partial text is obtained by rerunning inference on the current buffer every ~1 s; CPU cost to be measured during the spike.
 
-Choix validés :
+Validated choices:
 
-- **D12** Direction A (capsule). B et C restent dans la maquette, marquées « écartée ».
-- **D13** Au repos : rien à l'écran, l'icône de la zone de notification porte l'état (couleur + glyphe).
-- **D14** Texte partiel activé par défaut, coupé automatiquement si l'inférence prend du retard (file d'attente > 1 segment ou relance partielle > ~70 % du temps réel), réglable.
-- **D16** Capsule sur l'écran de la fenêtre active, déplaçable à la souris, position mémorisée par écran (identifiant du moniteur + résolution).
-- **D35** Transitions entre états (voir le journal).
+- **D12** Direction A (capsule). B and C remain in the mockup, marked "rejected".
+- **D13** Idle: nothing on screen, the notification area icon carries the state (color + glyph).
+- **D14** Partial text enabled by default, automatically turned off if inference falls behind (queue > 1 segment or partial rerun > ~70% of real time), configurable.
+- **D16** Capsule on the active window's screen, movable with the mouse, position remembered per screen (monitor identifier + resolution).
+- **D35** Transitions between states (see the log).
 
-## 6. Insertion du texte dans la fenêtre cible
+## 6. Text insertion into the target window
 
-**D5** : hybride. Par défaut frappe Unicode simulée (`SendInput` + `KEYEVENTF_UNICODE`, n'écrit pas dans le presse-papier). Au-delà d'un seuil de longueur, ou pour les applications listées comme récalcitrantes, presse-papier + Ctrl+V, puis restauration du contenu précédent du presse-papier.
+**D5**: hybrid. By default, simulated Unicode typing (`SendInput` + `KEYEVENTF_UNICODE`, does not write to the clipboard). Beyond a length threshold, or for applications listed as uncooperative, clipboard + Ctrl+V, then restoration of the previous clipboard content.
 
-Mesures du spike (12/12 tests automatiques OK) : frappe Unicode fidèle (accents, « », œ, emoji en paire de substitution, retours ligne), ~580 caractères/s ; collage de 1 060 caractères en 44 ms ; sauvegarde puis restauration du presse-papier (7 formats) ; le texte collé porte les formats `ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory = 0` et `CanUploadToCloudClipboard = 0` (absent de l'historique Win+V et de la synchro cloud). Nos frappes simulées portent un marqueur `dwExtraInfo` que le hook du double Ctrl ignore.
+Spike measurements (12/12 automated tests OK): faithful Unicode typing (accents, « », œ, surrogate-pair emoji, line breaks), ~580 characters/s; pasting 1,060 characters in 44 ms; clipboard saved then restored (7 formats); pasted text carries the `ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory = 0` and `CanUploadToCloudClipboard = 0` formats (absent from Win+V history and cloud sync). Our simulated keystrokes carry a `dwExtraInfo` marker that the double Ctrl hook ignores.
 
-**D20 (validé, précise D5)** : frappe simulée jusqu'à 200 caractères (~0,35 s), presse-papier au-delà ; restauration du presse-papier 300 ms après le Ctrl+V ; post-traitement avant insertion : majuscule en début de phrase, espace entre deux phrases insérées successivement.
+**D20 (validated, clarifies D5)**: simulated typing up to 200 characters (~0.35 s), clipboard beyond; clipboard restored 300 ms after Ctrl+V; post-processing before insertion: capital letter at the start of a sentence, space between two sentences inserted in succession.
 
-Limite Windows (UIPI) : un processus non élevé ne peut pas injecter dans une fenêtre lancée en administrateur. Traitement (**D10**) : détection de la fenêtre cible élevée avant insertion (niveau d'intégrité du processus de la fenêtre au premier plan), texte placé dans le presse-papier et message dans le HUD « Fenêtre administrateur : Ctrl+V pour coller ». Option « lancer en administrateur » et `uiAccess` : hors MVP.
+Windows limitation (UIPI): a non-elevated process cannot inject into a window running as administrator. Handling (**D10**): detection of an elevated target window before insertion (integrity level of the foreground window's process), text placed on the clipboard and a HUD message "Administrator window: press Ctrl+V to paste". A "run as administrator" option and `uiAccess`: outside the MVP.
 
-## 7. Raccourcis et modes de dictée
+## 7. Shortcuts and dictation modes
 
-**D4** : mains libres dès le MVP. Un raccourci global active / coupe l'écoute ; le VAD découpe la parole en phrases.
+**D4**: hands-free from the MVP. A global shortcut starts / stops listening; the VAD splits speech into sentences.
 
-**D15** Raccourci par défaut : **double appui sur Ctrl** (modifiable). Détection par hook clavier bas niveau (`WH_KEYBOARD_LL`) : deux appuis + relâchements de Ctrl en moins de 400 ms, sans autre touche entre les deux, Ctrl non maintenu (> 300 ms = ignoré). Les combinaisons classiques (`RegisterHotKey`) restent possibles dans les réglages.
+**D15** Default shortcut: **double-tap Ctrl** (configurable). Detection by low-level keyboard hook (`WH_KEYBOARD_LL`): two presses + releases of Ctrl within 400 ms, with no other key between them, Ctrl not held (> 300 ms = ignored). Classic combinations (`RegisterHotKey`) remain available in the settings.
 
-Limites connues :
-- Conflit possible avec les apps qui utilisent déjà le double Ctrl (ex. JetBrains « Run Anything ») : le réglage permet d'en changer.
-- UIPI : quand une fenêtre administrateur a le focus, le hook ne reçoit pas les frappes ; l'écoute se coupe alors par la commande vocale « arrête l'écoute » ou l'icône de la zone de notification. Push-to-talk et bascule simple : v1 (même pipeline, sans VAD).
+Known limitations:
+- Possible conflict with apps that already use double Ctrl (e.g. JetBrains "Run Anything"): the setting lets you change it.
+- UIPI: when an administrator window has focus, the hook does not receive keystrokes; listening is then stopped with the voice command « arrête l'écoute » ("stop listening") or the notification area icon. Push-to-talk and simple toggle: v1 (same pipeline, without VAD).
 
-### 7.1 Commandes vocales (D11, MVP ; liste révisée par D21)
+### 7.1 Voice commands (D11, MVP; list revised by D21)
 
-**D21 (validé)** : le spike montre que « efface ça » (→ « et façon », « et face la phrase », « il fait la phrase ») et « arrête l'écoute » (→ « arrête les coups / les coudes ») sont mal reconnus, même par large-v3-turbo et avec un prompt initial. Liste proposée : « à la ligne » / « retour à la ligne », « nouveau paragraphe », **« annule la phrase »** (alias « supprime la phrase », « efface la phrase »), **« fin de dictée »** (alias « arrête la dictée »). Reconnaissance sur forme repliée (sans accents ni ponctuation) avec distance d'édition ≤ 15 % de la commande (max 2) : accepte « A la ligne, », « nouveau paragrafe », « Nouveaux paragraphes », « fin de dicter », « Suprime la phrase », rejette « relire la phrase », « à la plage ». Validé de bout en bout sur `commandes.wav`.
+**Current built-in commands** (D21, D39): only those of the current language are active.
 
-Liste initiale (remplacée par D21) :
-
-Jeu fixe, en français, reconnu après transcription (texte normalisé : minuscules, sans ponctuation ni accents parasites).
-
-| Commande dite | Action | Règle de détection |
+| French | English | Action |
 |---|---|---|
-| « à la ligne » | Entrée (`Shift+Entrée` en option pour les messageries) | Segment entier ou fin de segment |
-| « nouveau paragraphe » | Deux retours à la ligne | Segment entier ou fin de segment |
-| « efface ça » | Supprime la dernière insertion (N retours arrière) | Segment entier, seulement si la fenêtre au premier plan n'a pas changé depuis l'insertion |
-| « arrête l'écoute » | Coupe l'écoute | Segment entier |
+| « à la ligne », « retour à la ligne » | "new line" | New line |
+| « nouveau paragraphe » | "new paragraph" | New paragraph |
+| « efface la phrase », « annule la phrase », « supprime la phrase » | "delete sentence", "delete the sentence", "scratch that" | Delete the last sentence |
+| « fin de dictée », « arrête la dictée » | "end dictation", "stop dictation" | Stop listening |
 
-Une commande au milieu d'une phrase reste du texte (évite les déclenchements involontaires).
+**D21 (validated)**: the spike shows that « efface ça » ("delete that"; heard as « et façon », « et face la phrase », « il fait la phrase ») and « arrête l'écoute » ("stop listening"; heard as « arrête les coups / les coudes ») are poorly recognized, even by large-v3-turbo and with an initial prompt. Proposed list: « à la ligne » / « retour à la ligne », « nouveau paragraphe », **« annule la phrase »** (aliases « supprime la phrase », « efface la phrase »), **« fin de dictée »** (alias « arrête la dictée »). Matching on the folded form (no accents or punctuation) with edit distance ≤ 15% of the command (max 2): accepts « A la ligne, », « nouveau paragrafe », « Nouveaux paragraphes », « fin de dicter », « Suprime la phrase », rejects « relire la phrase », « à la plage ». Validated end to end on `commandes.wav`.
 
-### 7.2 Vocabulaire personnel (D36, D37)
+Initial list (replaced by D21):
 
-- **Dictionnaire** : liste de variantes entendues → remplacement. Mots entiers, comparaison sans casse ni accents, expression la plus longue d'abord, une seule passe. Un remplacement vide retire le mot et recolle la ponctuation. Appliqué aussi au texte partiel, et avant les commandes.
-- **Commandes personnalisées** : phrase → bloc de texte, touche Entrée, ou une commande de Kanto. Mêmes règles de position que § 7.1, mais une commande d'un seul mot doit former tout le segment. Tolérance d'une seule faute à partir de 14 lettres, aucune en dessous : avec 15 %, « la signature » déclenchait « ma signature ». À distance égale, la commande la plus longue l'emporte, puis la personnalisée.
-- Un bloc de plusieurs lignes est toujours collé (jamais tapé), sinon Entrée enverrait le message dans une messagerie. La touche Entrée ignore l'option Maj+Entrée.
-- Les règles sont lues à chaque phrase : aucun rechargement du moteur.
+Fixed set, in French, recognized after transcription (normalized text: lowercase, without stray punctuation or accents).
 
-## 8. Configuration et stockage
-
-| Élément | Emplacement | Détail |
+| Spoken command | Action | Detection rule |
 |---|---|---|
-| Réglages | `%APPDATA%\Kanto\config.json` | JSON (camelCase), écriture atomique (fichier temporaire + renommage), valeurs manquantes = défauts, validation au chargement (modèle inconnu → Parakeet v3, pause bornée 300–2000 ms, arrêt automatique borné à 600 s) |
-| Modèles | `%LOCALAPPDATA%\Kanto\models` (modifiable) | `ggml-<clé>.bin` ; téléchargés depuis Hugging Face dans `<fichier>.part`, taille et SHA-256 vérifiées contre le catalogue embarqué, puis renommés ; « installé » = taille exacte |
+| « à la ligne » ("new line") | Enter (`Shift+Enter` optional for messaging apps) | Whole segment or end of segment |
+| « nouveau paragraphe » ("new paragraph") | Two line breaks | Whole segment or end of segment |
+| « efface ça » ("delete that") | Deletes the last insertion (N backspaces) | Whole segment, only if the foreground window has not changed since the insertion |
+| « arrête l'écoute » ("stop listening") | Stops listening | Whole segment |
 
-Réglages exposés (fenêtre « Réglages… » de la zone de notification) : modèle principal (Parakeet v3 recommandé, Base, Small, Large v3 Turbo), texte en cours de dictée, micro (liste WASAPI ou défaut de Windows), raccourci (double Ctrl ou Ctrl+Alt+Espace via `RegisterHotKey`, refus si déjà pris), pause de fin de phrase, « à la ligne » en Maj+Entrée (D11), accélération (D18), volume du son (D31), arrêt automatique de l'écoute (D33), lancement à l'ouverture de session (D34), dictionnaire et commandes personnalisées (D36, D37), avis de mise à jour (D38), proxy (D27), dossier des modèles (lecture seule dans l'UI pour l'instant).
+A command in the middle of a sentence remains text (avoids accidental triggering).
 
-Comportements :
-- Premier lancement ou modèles requis absents : moteur en état « à configurer », fenêtre de réglages ouverte avec un bandeau « Modèles à télécharger » (670 Mo pour la configuration par défaut). Le double Ctrl ouvre les réglages tant que le moteur n'est pas prêt.
-- Enregistrer recharge le moteur seulement si un paramètre du moteur change (modèle, texte en cours, micro, pause, Maj+Entrée, dossier) ; le raccourci change à chaud. L'ancien moteur est libéré avant le chargement du nouveau.
-- Un modèle utilisé par les réglages enregistrés ne peut pas être supprimé.
-- Zone de notification : clic = activer / couper l'écoute (après le délai de double-clic de Windows), double-clic = ouvrir les réglages.
+### 7.2 Personal vocabulary (D36, D37)
 
-## 9. Sécurité et confidentialité
+- **Dictionary**: list of heard variants → replacement. Whole words, comparison ignoring case and accents, longest expression first, single pass. An empty replacement removes the word and rejoins the punctuation. Also applied to the partial text, and before commands.
+- **Custom commands**: phrase → block of text, Enter key, or a Kanto command. Same position rules as § 7.1, but a one-word command must make up the whole segment. A single mistake is tolerated from 14 letters, none below: with 15%, « la signature » ("the signature") triggered « ma signature » ("my signature"). At equal distance, the longest command wins, then the custom one.
+- A multi-line block is always pasted (never typed), otherwise Enter would send the message in a messaging app. The Enter key ignores the Shift+Enter option.
+- The rules are read for every sentence: no engine reload.
 
-- L'audio et le texte restent sur le poste. Le réseau ne sert qu'au téléchargement des modèles, au test de connexion et à la recherche de version (D38, une demande par jour à GitHub, désactivable) : GitHub voit l'adresse IP et la version de Kanto, rien d'autre.
-- Modèles téléchargés en HTTPS (certificats du magasin Windows), taille et SHA-256 vérifiés.
-- Mot de passe du proxy chiffré par DPAPI ; l'interface ne le relit jamais.
-- Le texte collé par le presse-papier est exclu de l'historique Win+V et de la synchronisation, et le contenu précédent est restauré.
-- `%LOCALAPPDATA%\Kanto\journal.log` contient le texte dicté (local, remis à zéro au-delà de 1 Mo) ; le contenu des blocs personnalisés n'y est pas ajouté.
-- L'application tourne sans élévation ; elle n'injecte rien dans une fenêtre administrateur (D10).
-- Signalement d'une faille : [`SECURITY.md`](SECURITY.md).
+## 8. Configuration and storage
 
-## 10. Packaging, installation, mises à jour
+| Item | Location | Details |
+|---|---|---|
+| Settings | `%APPDATA%\Kanto\config.json` | JSON (camelCase), atomic write (temporary file + rename), missing values = defaults, validation on load (unknown model → Parakeet v3, pause clamped to 300–2000 ms, automatic stop capped at 600 s) |
+| Models | `%LOCALAPPDATA%\Kanto\models` (configurable) | `ggml-<key>.bin`; downloaded from Hugging Face into `<file>.part`, size and SHA-256 checked against the embedded catalog, then renamed; "installed" = exact size |
 
-`tools/setup.ps1` compile whisper.cpp, `tools/make-dist.ps1` produit le zip portable (D24) et le MSI par utilisateur (D29), avec les licences : `LICENSE`, `THIRD-PARTY-NOTICES.md` et `THIRD-PARTY-LICENSES.txt` (généré par `tools/make-licenses.mjs`). GitHub Actions refait ce build à chaque *push* ; un tag `v<version>` crée un brouillon de release avec les SHA-256. Les binaires ne sont pas signés. Pas de mise à jour automatique : une nouvelle version est signalée (D38), à installer par-dessus.
+Exposed settings ("Settings…" window from the notification area): language (Automatic / Français / English, first row of the "Dictation" section, default Automatic, D39), main model (Parakeet v3 recommended, Base, Small, Large v3 Turbo), live text during dictation, microphone (WASAPI list or Windows default), shortcut (double Ctrl or Ctrl+Alt+Space through `RegisterHotKey`, refused if already taken), end-of-sentence pause, "new line" as Shift+Enter (D11), acceleration (D18), sound volume (D31), automatic stop of listening (D33), launch at sign-in (D34), dictionary and custom commands (D36, D37), update notice (D38), proxy (D27), models folder (read-only in the UI for now).
+
+The window's sections are Recognition, Dictation, Vocabulary, Acceleration, HUD, Network, Storage and Updates.
+
+Behaviour:
+- First launch or required models missing: engine in "setup needed" state, settings window open with a "Models to download" banner (670 MB for the default configuration). Double Ctrl opens the settings as long as the engine is not ready.
+- Saving reloads the engine only if an engine parameter changes (model, live text, microphone, pause, Shift+Enter, folder); the shortcut changes on the fly. The old engine is released before the new one is loaded.
+- The language applies on Save (D39).
+- A model used by the saved settings cannot be deleted.
+- Notification area: click = start / stop listening (after the Windows double-click delay), double-click = open the settings.
+
+## 9. Security and privacy
+
+- Audio and text stay on the machine. The network is only used to download models, test the connection and check for a new version (D38, one request a day to GitHub, can be turned off): GitHub sees the IP address and the Kanto version, nothing else.
+- Models downloaded over HTTPS (Windows certificate store), size and SHA-256 verified.
+- Proxy password encrypted with DPAPI; the interface never reads it back.
+- Text pasted through the clipboard is excluded from Win+V history and synchronization, and the previous content is restored.
+- `%LOCALAPPDATA%\Kanto\journal.log` contains the dictated text (local, reset above 1 MB); the content of custom blocks is not added to it.
+- The application runs without elevation; it injects nothing into an administrator window (D10).
+- Reporting a vulnerability: [`SECURITY.md`](SECURITY.md).
+
+## 10. Packaging, installation, updates
+
+`tools/setup.ps1` builds whisper.cpp, `tools/make-dist.ps1` produces the portable zip (D24) and the per-user MSI (D29), with the licenses: `LICENSE`, `THIRD-PARTY-NOTICES.md` and `THIRD-PARTY-LICENSES.txt` (generated by `tools/make-licenses.mjs`). There is one MSI per installer wizard language, `Kanto-<version>-setup.msi` (English) and `Kanto-<version>-setup-fr.msi` (French); the portable zip contains `README.txt` and `LISEZMOI.txt`. GitHub Actions redoes this build on every *push*; a `v<version>` tag creates a draft release with the SHA-256. The binaries are not signed. No automatic update: a new version is reported (D38), to be installed over the old one.
 
 ## 11. Roadmap
 
-| Phase | Contenu |
+| Phase | Contents |
 |---|---|
-| Spike, MVP | **faits** (code du spike dans l'historique Git) |
-| 0.3.x | **publiée** : Parakeet v3, portable et MSI, réglages, commandes vocales fixes |
-| 1.0 | Arrêt automatique, lancement à l'ouverture de session, double-clic sur l'icône, animations des réglages et du HUD |
-| 1.1 | Dictionnaire personnel, commandes et blocs de texte personnalisés, avis de mise à jour |
-| 1.x | Push-to-talk et bascule, accélération GPU affinée |
-| v2 | Option de lancement élevé ou `uiAccess` (exe signé, Program Files) |
+| Spike, MVP | **done** (spike code in Git history) |
+| 0.3.x | **released**: Parakeet v3, portable and MSI, settings, fixed voice commands |
+| 1.0 | Automatic stop, launch at sign-in, double-click on the icon, settings and HUD animations |
+| 1.1 | Personal dictionary, custom commands and text blocks, update notice |
+| 1.2 | French / English interface, dictation and voice commands; public documentation and code in English |
+| 1.x | Push-to-talk and toggle, refined GPU acceleration |
+| v2 | Elevated launch option or `uiAccess` (signed exe, Program Files) |
 
-## 12. Journal des décisions
+## 12. Decision log
 
-| ID | Décision | Statut |
+| ID | Decision | Status |
 |---|---|---|
-| D1 | Application locale Windows, Whisper exécuté sur le poste, HUD + insertion dans la fenêtre active | **validé** |
-| D2 | Stack Tauri 2 : cœur Rust + UI HUD TypeScript (WebView2) | **validé** |
-| D3 | Moteur whisper.cpp (whisper-rs), backends auto CUDA > Vulkan > CPU AVX2, modèles GGML quantifiés | **validé** |
-| D4 | Dictée mains libres (VAD) dès le MVP ; push-to-talk et bascule en v1 | **validé** |
-| D5 | Insertion hybride : SendInput Unicode par défaut, presse-papier + Ctrl+V (restauré) pour textes longs / apps listées | **validé** |
-| D6 | Usage perso d'abord (poste i5 + iGPU Intel), conçu pour être distribuable plus tard | **validé** |
-| D7 | Mains libres : insertion phrase par phrase à chaque pause (~700 ms, réglable), texte partiel dans le HUD | **validé** |
-| D8 | VAD Silero intégré à whisper.cpp | **validé** |
-| D9 | UI Vue 3 + TypeScript | **validé** |
-| D10 | Fenêtre cible élevée : détection, texte au presse-papier + avertissement HUD ; élévation / uiAccess hors MVP | **validé** |
-| D11 | Commandes vocales fixes au MVP (à la ligne, nouveau paragraphe, efface ça, arrête l'écoute), reconnues en segment entier ou fin de segment ; « efface ça » seulement si la fenêtre n'a pas changé ; option Maj+Entrée | **validé** |
-| D12 | HUD direction A : capsule au-dessus de la barre des tâches | **validé** |
-| D13 | Au repos : rien à l'écran, état porté par l'icône de la zone de notification | **validé** |
-| D14 | Texte partiel par défaut, coupure auto si l'inférence prend du retard (seuils à confirmer au spike) | **validé** |
-| D15 | Raccourci par défaut : double Ctrl (hook bas niveau, < 400 ms), modifiable ; inopérant sur fenêtre admin (UIPI) | **validé** |
-| D16 | Capsule sur l'écran de la fenêtre active, déplaçable, position mémorisée par écran | **validé** |
-| D17 | Modèle par défaut small f16, CPU, greedy, audio_ctx dynamique (1,3 s par phrase de 6 s sur le poste de dev) ; base = mode rapide ; turbo q8 si GPU dédié | **validé** |
-| D18 | Backend choisi par mini-bench au premier lancement et au changement de GPU (Vulkan iGPU Intel plus lent que le CPU) | **validé** |
-| D19 | Texte partiel produit par base en priorité basse, coupé si base > 0,5 × temps réel | **validé** |
-| D20 | Frappe simulée ≤ 200 caractères, presse-papier au-delà, restauration à 300 ms, majuscule initiale + espace entre phrases | **validé** |
-| D21 | Commandes révisées : à la ligne, nouveau paragraphe, annule la phrase, fin de dictée ; tolérance d'édition ≤ 15 % | **validé** |
-| D22 | Liaison directe à whisper.cpp 1.9.6 (bindgen) au lieu de whisper-rs (1.8.3, pas de VAD en flux) | **validé** |
-| D23 | Garde-fous d'inférence : audio_ctx ≥ 384, max_tokens 10/s + 10, réduction des répétitions | **validé** |
-| D24 | Version portable : dossier autonome (`tools/make-dist.ps1` → `dist/Kanto` + zip), backends ggml chargés à la demande (`GGML_BACKEND_DL`, variantes CPU SSE4.2 → AVX-512, Vulkan facultatif), runtimes VC++/OpenMP embarqués ; réglages et modèles restent dans AppData | **validé** |
-| D25 | Bloc-notes Windows 11 : collage d'office (la frappe VK_PACKET y arrive en points) ; liste `PASTE_CLASSES` | **validé** |
-| D26 | Nom du produit : **Kanto** (« chanter » en espéranto), ex-Whisper_soft. Renommés : exe `kanto.exe`, crates `kanto-core` / `kanto_core`, variables `KANTO_*`, identifiant `fr.chomaz.kanto`, dossiers `%APPDATA%\Kanto` et `%LOCALAPPDATA%\Kanto` (déplacés depuis `Whisper_soft` au premier lancement). Dossier du dépôt : `C:\dev\Kanto` (renommé le 22/12/2026, ex-`C:\dev\Whisper_soft`). Conservés : mentions de l'ancien nom dans le spike et la maquette v1. Les scripts de test calculent la racine du dépôt depuis leur emplacement | **validé** |
-| D27 | Proxy des téléchargements (entreprise) : WinHTTP au lieu de ureq. Modes « Paramètres de Windows » (défaut : adresse fixe, script PAC, WPAD), « manuel » (http://hôte:port) ou « aucun ». Authentification au proxy par la session Windows (Kerberos / NTLM) ou identifiant + mot de passe (Basic, NTLM, Negotiate), mot de passe chiffré DPAPI dans config.json. Certificats vérifiés par le magasin Windows (proxys d'inspection TLS acceptés). Bouton « Tester la connexion » ; le téléchargement utilise les réglages affichés, pour pouvoir télécharger avant le premier enregistrement. SOCKS non pris en charge | **validé** |
-| D28 | Logo : K massif traversé par une onde (la voix), blanc sur tuile corail `#d9480f`. Source unique : `tools/make-icons.py` (SVG dans `app/assets`, `icon.ico` 16 à 256 px avec une variante simplifiée jusqu'à 32 px, masque de la zone de notification). Près de l'horloge : logo en une couleur, gris au repos, gris atténué au chargement, bleu à l'écoute, rouge en erreur. L'interface garde le bleu de Windows | **validé** |
-| D29 | Installateur MSI par utilisateur : `%LOCALAPPDATA%\Programs\Kanto`, sans droits administrateur. Modèle WiX de Tauri adapté dans `app/src-tauri/wix/main.wxs` (celui d'origine impose Program Files). Une ancienne installation machine n'est pas retirée automatiquement : la désinstaller d'abord | **validé** |
-| D30 | Parakeet TDT 0.6B v3 (q8_0, moteur parakeet de whisper.cpp) : modèle par défaut, texte final et texte partiel (mêmes poids, deux états de calcul). Constaté à la voix réelle bien meilleur que Whisper. Les modèles Whisper restent proposés (partiel par base). Remplace D17 pour le modèle par défaut et précise D19. Limite : langue détectée, non réglable | **validé** |
-| D31 | Son au début de l'écoute (`sound/on.mp3`, volume réglable, 0 = muet). Le micro l'entend et Parakeet le transcrivait « Yeah » : les premières ~0,9 s (partie audible + 250 ms) sont ignorées. Pas de son de fin | **validé** |
-| D32 | Licence **AGPL-3.0-only** à partir de la 0.4.0 (auparavant PolyForm Noncommercial 1.0.0). Les contributions gardent le droit de relicence accordé à l'auteur | **validé** |
-| D33 | Arrêt automatique de l'écoute après N secondes sans activité du moteur (aucun changement d'état : ni parole, ni transcription), réglable de 5 s à 10 min, 0 = jamais (défaut). Vérifié chaque seconde côté app, sans recharger le moteur | **validé** |
-| D34 | Lancement à l'ouverture de session : valeur `Kanto` de `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (sans administrateur), désactivé par défaut. Le registre fait foi (la case lit la clé) ; chemin corrigé au démarrage si l'exe portable a été déplacé. Limite : la désinstallation MSI ne retire pas la valeur | **validé** |
-| D35 | Animations : réglages (apparition échelonnée, sections repliables mémorisées, carte « en direct » avec niveau et texte partiel en fondu, retour d'enregistrement) et HUD (icône, libellé, largeurs du libellé et du texte partiel animés avec une seule courbe : la capsule épouse son contenu, l'orbe et le raccourci restent collés aux bords). Toutes coupées si Windows réduit les animations | **validé** |
-| D36 | Dictionnaire personnel : variantes → remplacement, mots entiers, sans casse ni accents, remplacement vide = mot retiré ; appliqué au texte final et partiel, avant les commandes (§ 7.2) | **validé** |
-| D37 | Commandes vocales personnalisées : bloc de texte (collé s'il a plusieurs lignes), touche Entrée ou commande existante ; tolérance réduite par rapport à D21. Pas de lancement de programme (§ 7.2) | **validé** |
-| D38 | Avis de mise à jour : dernière release GitHub, une minute après le démarrage puis chaque jour, à travers le proxy (D27). Actif par défaut, désactivable. Signalé dans les réglages, le menu et l'infobulle de l'icône ; ouvre la page de la version, ne télécharge et n'installe rien | **validé** |
+| D1 | Local Windows application, Whisper run on the machine, HUD + insertion into the active window | **validated** |
+| D2 | Tauri 2 stack: Rust core + TypeScript HUD UI (WebView2) | **validated** |
+| D3 | whisper.cpp engine (whisper-rs), automatic backends CUDA > Vulkan > AVX2 CPU, quantized GGML models | **validated** |
+| D4 | Hands-free dictation (VAD) from the MVP; push-to-talk and toggle in v1 | **validated** |
+| D5 | Hybrid insertion: SendInput Unicode by default, clipboard + Ctrl+V (restored) for long texts / listed apps | **validated** |
+| D6 | Personal use first (i5 machine + Intel iGPU), designed to be distributable later | **validated** |
+| D7 | Hands-free: insertion sentence by sentence at each pause (~700 ms, adjustable), partial text in the HUD | **validated** |
+| D8 | Silero VAD built into whisper.cpp | **validated** |
+| D9 | Vue 3 + TypeScript UI | **validated** |
+| D10 | Elevated target window: detection, text to clipboard + HUD warning; elevation / uiAccess outside the MVP | **validated** |
+| D11 | Fixed voice commands in the MVP (à la ligne, nouveau paragraphe, efface ça, arrête l'écoute), recognized as a whole segment or at the end of a segment; « efface ça » only if the window has not changed; Shift+Enter option | **validated** |
+| D12 | HUD direction A: capsule above the taskbar | **validated** |
+| D13 | Idle: nothing on screen, state carried by the notification area icon | **validated** |
+| D14 | Partial text by default, automatic cut-off if inference falls behind (thresholds to be confirmed in the spike) | **validated** |
+| D15 | Default shortcut: double Ctrl (low-level hook, < 400 ms), configurable; inoperative on an admin window (UIPI) | **validated** |
+| D16 | Capsule on the active window's screen, movable, position remembered per screen | **validated** |
+| D17 | Default model small f16, CPU, greedy, dynamic audio_ctx (1.3 s per 6 s sentence on the development machine); base = fast mode; turbo q8 if dedicated GPU | **validated** |
+| D18 | Backend chosen by mini-benchmark on first launch and on GPU change (Intel iGPU Vulkan slower than the CPU) | **validated** |
+| D19 | Partial text produced by base at low priority, cut off if base > 0.5 × real time | **validated** |
+| D20 | Simulated typing ≤ 200 characters, clipboard beyond, restore at 300 ms, initial capital + space between sentences | **validated** |
+| D21 | Revised commands: à la ligne, nouveau paragraphe, annule la phrase, fin de dictée; edit tolerance ≤ 15% | **validated** |
+| D22 | Direct binding to whisper.cpp 1.9.6 (bindgen) instead of whisper-rs (1.8.3, no streaming VAD) | **validated** |
+| D23 | Inference safeguards: audio_ctx ≥ 384, max_tokens 10/s + 10, repetition reduction | **validated** |
+| D24 | Portable version: self-contained folder (`tools/make-dist.ps1` → `dist/Kanto` + zip), ggml backends loaded on demand (`GGML_BACKEND_DL`, CPU variants SSE4.2 → AVX-512, optional Vulkan), bundled VC++/OpenMP runtimes; settings and models stay in AppData | **validated** |
+| D25 | Windows 11 Notepad: always paste (VK_PACKET typing arrives there as dots); `PASTE_CLASSES` list | **validated** |
+| D26 | Product name: **Kanto** ("to sing" in Esperanto), formerly Whisper_soft. Renamed: exe `kanto.exe`, crates `kanto-core` / `kanto_core`, variables `KANTO_*`, identifier `fr.chomaz.kanto`, folders `%APPDATA%\Kanto` and `%LOCALAPPDATA%\Kanto` (moved from `Whisper_soft` on first launch). Repository folder: `C:\dev\Kanto` (renamed on 22/12/2026, formerly `C:\dev\Whisper_soft`). Kept: mentions of the old name in the spike and the v1 mockup. Test scripts compute the repository root from their location | **validated** |
+| D27 | Download proxy (corporate): WinHTTP instead of ureq. Modes "Windows settings" (default: fixed address, PAC script, WPAD), "manual" (http://host:port) or "none". Proxy authentication through the Windows session (Kerberos / NTLM) or user name + password (Basic, NTLM, Negotiate), password DPAPI-encrypted in config.json. Certificates verified by the Windows store (TLS-inspecting proxies accepted). "Test connection" button; the download uses the displayed settings, so you can download before the first save. SOCKS not supported | **validated** |
+| D28 | Logo: a bold K crossed by a wave (the voice), white on a coral tile `#d9480f`. Single source: `tools/make-icons.py` (SVG in `app/assets`, `icon.ico` 16 to 256 px with a simplified variant up to 32 px, notification area mask). Near the clock: single-color logo, grey when idle, dimmed grey while loading, blue when listening, red on error. The interface keeps the Windows blue | **validated** |
+| D29 | Per-user MSI installer: `%LOCALAPPDATA%\Programs\Kanto`, without administrator rights. Tauri WiX template adapted in `app/src-tauri/wix/main.wxs` (the original one forces Program Files). A former machine-wide installation is not removed automatically: uninstall it first | **validated** |
+| D30 | Parakeet TDT 0.6B v3 (q8_0, parakeet engine of whisper.cpp): default model, final text and partial text (same weights, two compute states). Observed with a real voice to be far better than Whisper. Whisper models are still offered (partial by base). Replaces D17 for the default model and clarifies D19. Limitation: language detected, not configurable | **validated** |
+| D31 | Sound when listening starts (`sound/on.mp3`, adjustable volume, 0 = muted). The microphone hears it and Parakeet transcribed it as "Yeah": the first ~0.9 s (audible part + 250 ms) are ignored. No end sound | **validated** |
+| D32 | **AGPL-3.0-only** license from 0.4.0 (previously PolyForm Noncommercial 1.0.0). Contributions keep the relicensing right granted to the author | **validated** |
+| D33 | Automatic stop of listening after N seconds without engine activity (no state change: neither speech nor transcription), adjustable from 5 s to 10 min, 0 = never (default). Checked every second on the app side, without reloading the engine | **validated** |
+| D34 | Launch at sign-in: `Kanto` value of `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (no administrator), disabled by default. The registry is authoritative (the checkbox reads the key); path corrected at startup if the portable exe has been moved. Limitation: MSI uninstall does not remove the value | **validated** |
+| D35 | Animations: settings (staggered appearance, remembered collapsible sections, "live" card with level and fading partial text, save feedback) and HUD (icon, label, label and partial text widths animated with a single curve: the capsule hugs its content, the orb and shortcut stay against the edges). All disabled if Windows reduces animations | **validated** |
+| D36 | Personal dictionary: variants → replacement, whole words, ignoring case and accents, empty replacement = word removed; applied to final and partial text, before commands (§ 7.2) | **validated** |
+| D37 | Custom voice commands: text block (pasted if it has several lines), Enter key or existing command; reduced tolerance compared with D21. No program launching (§ 7.2) | **validated** |
+| D38 | Update notice: latest GitHub release, one minute after startup then every day, through the proxy (D27). Enabled by default, can be turned off. Reported in the settings, the menu and the icon tooltip; opens the version page, downloads and installs nothing | **validated** |
+| D39 | Bilingual French / English. The language follows the Windows display language with a manual override ("Language" setting: Automatic / Français / English, applied on Save): French for any French locale, English otherwise. It covers the interface, tray menu, HUD, error messages, Whisper dictation language (Parakeet v3 still auto-detects) and built-in voice commands (§ 7.1); custom commands and dictionary are unaffected. Strings are written inline as `T(fr, en)` / `Tr!` pairs, without an i18n library; implemented in `core/src/i18n.rs` and `app/src/i18n.ts` | **validated** |
 
-## 13. Points ouverts
-- Insertion à vérifier à la main dans Teams, Office, Windows Terminal et un terminal administrateur.
-- Binaires non signés (avertissement SmartScreen).
-- Droits de redistribution de `sound/on.mp3` à confirmer.
+## 13. Open points
+- Insertion to be checked by hand in Teams, Office, Windows Terminal and an administrator terminal.
+- Unsigned binaries (SmartScreen warning).
+- Redistribution rights for `sound/on.mp3` to be confirmed.
 
-## 14. Risques acceptés
+## 14. Accepted risks
 
-- Une commande personnalisée dite naturellement en fin de phrase se déclenche (« il faut qu'il envoie le message ») : choisir une phrase distinctive.
-- Parakeet détecte la langue : une phrase très courte ou pleine d'anglicismes peut sortir dans une autre langue.
-- Le début de l'écoute est ignoré tant que le son joue (~0,9 s).
-- UIPI : pas de double Ctrl ni d'insertion dans une fenêtre administrateur.
+- A custom command said naturally at the end of a sentence is triggered (« il faut qu'il envoie le message » ("he needs to send the message")): choose a distinctive phrase.
+- Parakeet detects the language: a very short sentence or one full of anglicisms may come out in another language.
+- The start of listening is ignored while the sound plays (~0.9 s).
+- UIPI: no double Ctrl and no insertion in an administrator window.

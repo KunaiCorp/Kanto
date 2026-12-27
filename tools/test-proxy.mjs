@@ -1,5 +1,5 @@
-// Proxy HTTP de test (CONNECT) pour Kanto : exige une authentification Basic si PROXY_AUTH=user:pass,
-// journalise chaque demande sur la sortie. Usage : node tools/test-proxy.mjs <port>
+// Test HTTP proxy (CONNECT) for Kanto: requires Basic authentication if PROXY_AUTH=user:pass,
+// logs each request to the output. Usage: node tools/test-proxy.mjs <port>
 import http from 'node:http';
 import net from 'node:net';
 
@@ -11,14 +11,14 @@ function Allowed(Req) {
 }
 
 const Server = http.createServer((Req, Res) => {
-  // requêtes HTTP simples : non utilisées par Kanto (tout est en HTTPS)
-  console.log(`HTTP ${Req.method} ${Req.url} refusé`);
+  // plain HTTP requests: not used by Kanto (everything is HTTPS)
+  console.log(`HTTP ${Req.method} ${Req.url} refused`);
   Res.writeHead(501); Res.end();
 });
 
 Server.on('connect', (Req, Client, Head) => {
   if (!Allowed(Req)) {
-    console.log(`CONNECT ${Req.url} -> 407 (${Req.headers['proxy-authorization'] ? 'mauvais identifiants' : 'sans identifiants'})`);
+    console.log(`CONNECT ${Req.url} -> 407 (${Req.headers['proxy-authorization'] ? 'wrong credentials' : 'no credentials'})`);
     Client.end('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="test"\r\nContent-Length: 0\r\n\r\n');
     return;
   }
@@ -29,8 +29,8 @@ Server.on('connect', (Req, Client, Head) => {
     Up.write(Head);
     Up.pipe(Client); Client.pipe(Up);
   });
-  Up.on('error', E => { console.log(`CONNECT ${Req.url} -> erreur ${E.message}`); Client.end(); });
+  Up.on('error', E => { console.log(`CONNECT ${Req.url} -> error ${E.message}`); Client.end(); });
   Client.on('error', () => Up.destroy());
 });
 
-Server.listen(Port, '127.0.0.1', () => console.log(`proxy de test sur 127.0.0.1:${Port}${Auth ? ' (Basic)' : ''}`));
+Server.listen(Port, '127.0.0.1', () => console.log(`test proxy on 127.0.0.1:${Port}${Auth ? ' (Basic)' : ''}`));

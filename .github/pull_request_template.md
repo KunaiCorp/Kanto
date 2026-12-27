@@ -1,11 +1,11 @@
-## Changement
+## Change
 
-<!-- Ce qui change, et pourquoi -->
+<!-- What changes, and why -->
 
 ## Tests
 
-<!-- Ce qui a été testé, capture d'écran si l'interface change -->
+<!-- What was tested, screenshot if the interface changes -->
 
-## Licence
+## License
 
-- [ ] J'ai lu et j'accepte la section « Licence des contributions » de CONTRIBUTING.md.
+- [ ] I have read and accept the "Contribution licensing" section of CONTRIBUTING.md.

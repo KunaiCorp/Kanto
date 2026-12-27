@@ -1,5 +1,5 @@
-<!-- Modèle WiX de Tauri (tauri-cli 2.13.1, crates/tauri-bundler/src/bundle/windows/msi/main.wxs), adapté pour Kanto (D29).
-     Écarts signalés par « Kanto (D29) » ; à reporter si Tauri change de modèle. -->
+<!-- Tauri WiX template (tauri-cli 2.13.1, crates/tauri-bundler/src/bundle/windows/msi/main.wxs), adapted for Kanto (D29).
+     Deviations marked "Kanto (D29)"; carry them over if Tauri changes its template. -->
 <?if $(sys.BUILDARCH)="x86"?>
     <?define Win64 = "no" ?>
     <?define PlatformProgramFilesFolder = "ProgramFilesFolder" ?>
@@ -30,9 +30,9 @@
                  InstallPrivileges="limited"
                  SummaryCodepage="!(loc.TauriCodepage)"/>
 
-        <!-- Kanto (D29) : installation pour l'utilisateur courant, sans élévation (InstallPrivileges="limited").
-             Program Files devient %LOCALAPPDATA%\Programs. Clés en HKCU et non HKMU : les composants (Guid="*") doivent
-             différer de ceux du MSI machine d'origine, sinon la désinstallation laisse les raccourcis. Pas d'installation machine prévue. -->
+        <!-- Kanto (D29): installation for the current user, without elevation (InstallPrivileges="limited").
+             Program Files becomes %LOCALAPPDATA%\Programs. Keys in HKCU, not HKMU: components (Guid="*") must
+             differ from those of the original per-machine MSI, else uninstall leaves the shortcuts. No per-machine install planned. -->
         <Property Id="ALLUSERS" Value="2" Secure="yes" />
         <Property Id="MSIINSTALLPERUSER" Value="1" Secure="yes" />
 
@@ -90,7 +90,7 @@
           <!-- Second attempt: Search for "InstallDir" under HKCU (this is where older msi installers stored the path) -->
           <RegistrySearch Id="PrevInstallDirWithName" Root="HKCU" Key="Software\\{{manufacturer}}\\{{product_name}}" Name="InstallDir" Type="raw" />
 
-          <!-- Kanto (D29) : pas de recherche dans HKLM, une ancienne installation machine renverrait vers Program Files -->
+          <!-- Kanto (D29): no search in HKLM, an old per-machine install would point back to Program Files -->
         </Property>
 
         <!-- launch app checkbox -->

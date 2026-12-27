@@ -1,10 +1,10 @@
-# Test de bout en bout de l'app Kanto (exécutable Tauri) :
-#   fenêtre cible de test au premier plan → app lancée avec un WAV à la place du micro, insertion limitée
-#   à la classe de la cible → captures d'écran du HUD pendant la dictée → relecture du texte reçu
+# Kanto app end-to-end test (Tauri executable):
+#   test target window in the foreground → app launched with a WAV instead of the microphone, insertion limited
+#   to the target's class → HUD screenshots during dictation → read back the received text
 import ctypes, json, os, subprocess, sys, time
 from ctypes import wintypes
 
-Root = os.path.dirname(os.path.dirname(os.path.abspath(__file__))).replace('\\', '/')  # racine du dépôt, quel que soit le nom du dossier
+Root = os.path.dirname(os.path.dirname(os.path.abspath(__file__))).replace('\\', '/')  # repo root, whatever the folder name
 Exe = os.environ.get('WS_EXE', f'{Root}/target/release/kanto.exe')
 Wav = sys.argv[1] if len(sys.argv) > 1 else f'{Root}/tools/audio/commandes.wav'
 Shots = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.environ.get('TMPDIR', '.'), 'ws-e2e')
@@ -20,9 +20,9 @@ U.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintyp
 U.SendMessageW.restype = ctypes.c_ssize_t
 
 def Shot(Name):
-    # le bureau entier est capturé : seulement sur demande (KANTO_SHOTS=1)
+    # the whole desktop is captured: only on request (KANTO_SHOTS=1)
     if not os.environ.get('KANTO_SHOTS'): return
-    # capture de tout l'écran principal (PowerShell, DPI aware)
+    # capture the whole primary screen (PowerShell, DPI aware)
     Ps = ("Add-Type -AssemblyName System.Windows.Forms,System.Drawing;"
           "Add-Type 'using System.Runtime.InteropServices;public class D{[DllImport(\"user32.dll\")]public static extern bool SetProcessDPIAware();}';[D]::SetProcessDPIAware()|Out-Null;"
           "$B=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds;$Bmp=New-Object System.Drawing.Bitmap $B.Width,$B.Height;"
@@ -40,13 +40,13 @@ Edit = U.FindWindowExW(Hwnd, None, os.environ.get('WS_TARGET_EDIT_CLASS', 'EDIT'
 U.keybd_event(0x12, 0, 0, 0); U.keybd_event(0x12, 0, 2, 0)
 U.SetForegroundWindow(Hwnd)
 time.sleep(0.3)
-print('cible au premier plan :', U.GetForegroundWindow() == Hwnd)
+print('target in the foreground:', U.GetForegroundWindow() == Hwnd)
 
-# réglages et modèles isolés : ne touche ni la config ni les modèles de l'utilisateur
+# isolated settings and models: touches neither the user's config nor models
 Env = dict(os.environ, APPDATA=os.path.join(Shots, 'appdata'), KANTO_MODELS=os.environ.get('KANTO_MODELS', os.path.join(os.environ['LOCALAPPDATA'], 'Kanto', 'models')), KANTO_FILE=Wav, KANTO_INSERT_CLASS='WsSpikeTarget', KANTO_AUTOSTART='1', KANTO_EXIT_IDLE='1',
            KANTO_NO_BENCH='1', KANTO_MULTI_INSTANCE='1',
            KANTO_JOURNAL=os.path.join(Shots, 'journal.log'))
-# son coupé : quand il joue, le début de l'écoute est ignoré (D31)
+# sound off: while it plays, the start of listening is ignored (D31)
 os.makedirs(os.path.join(Env['APPDATA'], 'Kanto'), exist_ok=True)
 open(os.path.join(Env['APPDATA'], 'Kanto', 'config.json'), 'w', encoding='utf-8').write(os.environ.get('KANTO_TEST_CONFIG', '{"soundVolume": 0}'))
 T0 = time.time()
@@ -59,17 +59,17 @@ for T in [1.0, 3.0, 5.2, 7.2, 12.0, 16.9]:
 try:
     Out = App.communicate(timeout=90)[0]
 except subprocess.TimeoutExpired:
-    App.kill(); Out = App.communicate()[0]; print('!! app arrêtée par le test (délai dépassé)')
-print('--- sortie de l\'app ---'); print(Out.strip()); print('-----------------------')
-print('focus perdu par la cible pendant la dictée :', Lost, 'fois sur 6 contrôles')
+    App.kill(); Out = App.communicate()[0]; print('!! app killed by the test (timeout)')
+print('--- app output ---'); print(Out.strip()); print('-----------------------')
+print('focus lost by the target during dictation:', Lost, 'times out of 6 checks')
 
 N = U.SendMessageW(Edit, 0x000E, 0, 0)
 Buf = ctypes.create_unicode_buffer(N + 1)
 U.SendMessageW(Edit, 0x000D, N + 1, ctypes.cast(Buf, ctypes.c_void_p).value)
 Got = Buf.value.replace('\r\n', '\n')
-print('--- reçu par la fenêtre ---'); print(Got); print('---------------------------')
+print('--- received by the window ---'); print(Got); print('---------------------------')
 if Expected is not None:
-    print('identique à l\'attendu :', Got == Expected.replace('\\n', '\n'))
+    print('identical to expected:', Got == Expected.replace('\\n', '\n'))
 U.PostMessageW(Hwnd, 0x0010, 0, 0)
 time.sleep(0.3); Target.kill()
-if os.environ.get('KANTO_SHOTS'): print('captures :', Shots)
+if os.environ.get('KANTO_SHOTS'): print('screenshots:', Shots)

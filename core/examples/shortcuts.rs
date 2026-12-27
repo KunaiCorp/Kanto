@@ -1,5 +1,5 @@
 #![allow(non_snake_case)]
-// Vérifie les deux raccourcis (D15) avec des frappes simulées : double Ctrl puis Ctrl+Alt+Espace
+// Checks both shortcuts (D15) with simulated keystrokes: double Ctrl then Ctrl+Alt+Space
 use std::mem::{size_of, zeroed};
 use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
 use std::time::Duration;
@@ -26,18 +26,18 @@ fn Check(Name: &str, Expected: u32, F: impl Fn()) {
     F();
     std::thread::sleep(Duration::from_millis(600));
     let N = HITS.load(SeqCst) - N0;
-    println!("{} {Name} : {N} déclenchement(s), attendu {Expected}", if N == Expected { "[OK]" } else { "[KO]" });
+    println!("{} {Name}: {N} trigger(s), expected {Expected}", if N == Expected { "[OK]" } else { "[KO]" });
 }
 
 fn main() {
     kanto_core::hotkey::Install(|| { HITS.fetch_add(1, SeqCst); }).unwrap();
     std::thread::sleep(Duration::from_millis(200));
-    Check("mode double Ctrl : double Ctrl", 1, DoubleCtrl);
-    Check("mode double Ctrl : Ctrl+Alt+Espace", 0, CtrlAltSpace);
-    println!("bascule : {:?}", kanto_core::hotkey::SetShortcut(Shortcut::CtrlAltSpace));
-    Check("mode Ctrl+Alt+Espace : Ctrl+Alt+Espace", 1, CtrlAltSpace);
-    Check("mode Ctrl+Alt+Espace : double Ctrl", 0, DoubleCtrl);
-    println!("bascule : {:?}", kanto_core::hotkey::SetShortcut(Shortcut::DoubleCtrl));
-    Check("retour double Ctrl : double Ctrl", 1, DoubleCtrl);
-    Check("retour double Ctrl : Ctrl+Alt+Espace", 0, CtrlAltSpace);
+    Check("double Ctrl mode: double Ctrl", 1, DoubleCtrl);
+    Check("double Ctrl mode: Ctrl+Alt+Space", 0, CtrlAltSpace);
+    println!("switch: {:?}", kanto_core::hotkey::SetShortcut(Shortcut::CtrlAltSpace));
+    Check("Ctrl+Alt+Space mode: Ctrl+Alt+Space", 1, CtrlAltSpace);
+    Check("Ctrl+Alt+Space mode: double Ctrl", 0, DoubleCtrl);
+    println!("switch: {:?}", kanto_core::hotkey::SetShortcut(Shortcut::DoubleCtrl));
+    Check("back to double Ctrl: double Ctrl", 1, DoubleCtrl);
+    Check("back to double Ctrl: Ctrl+Alt+Space", 0, CtrlAltSpace);
 }

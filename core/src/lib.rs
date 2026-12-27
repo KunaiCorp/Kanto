@@ -1,5 +1,5 @@
 #![allow(non_snake_case, non_upper_case_globals, non_camel_case_types, improper_ctypes)]
-// Cœur de Kanto, indépendant de l'interface (testable sans Tauri)
+// Kanto core, independent of the UI (testable without Tauri)
 
 mod ffi {
     #![allow(dead_code)]
@@ -11,6 +11,7 @@ pub mod journal;
 pub mod dictation;
 pub mod engine;
 pub mod hotkey;
+pub mod i18n;
 mod hotkey_detector;
 pub mod insert;
 pub mod models;

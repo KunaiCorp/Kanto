@@ -1,6 +1,6 @@
-// Insertion dans la fenêtre au premier plan (D5, D10, D20)
-//   ≤ 200 caractères : frappe Unicode simulée ; au-delà : presse-papier + Ctrl+V puis restauration (300 ms)
-//   fenêtre élevée (UIPI) : texte laissé dans le presse-papier, l'utilisateur colle lui-même
+// Insertion into the foreground window (D5, D10, D20)
+//   ≤ 200 characters: simulated Unicode typing; beyond that: clipboard + Ctrl+V then restore (300 ms)
+//   elevated window (UIPI): text left in the clipboard, the user pastes it
 use std::ffi::c_void;
 use std::mem::{size_of, zeroed};
 use std::ptr::null_mut;
@@ -14,7 +14,7 @@ use windows_sys::Win32::System::Threading::*;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
-/// Marqueur de nos frappes simulées : le hook du double Ctrl les ignore
+/// Marker on our simulated keystrokes: the double Ctrl hook ignores them
 pub const OWN_MARK: usize = 0x5753_4F46;
 pub const TYPE_MAX_CHARS: usize = 200;
 const CF_UNICODETEXT: u32 = 13;
@@ -43,7 +43,7 @@ fn Send(V: &[INPUT]) -> u32 {
     unsafe { SendInput(V.len() as u32, V.as_ptr(), size_of::<INPUT>() as i32) }
 }
 
-/// `ShiftEnter` : retour ligne envoyé en Maj+Entrée
+/// `ShiftEnter`: line break sent as Shift+Enter
 pub fn TypeText(Text: &str, ShiftEnter: bool) -> bool {
     let mut V = Vec::new();
     for C in Text.chars() {
@@ -77,7 +77,7 @@ fn CtrlV() {
     Send(&[Key(VK_CONTROL, 0, 0), Key(0x56, 0, 0), Key(0x56, 0, KEYEVENTF_KEYUP), Key(VK_CONTROL, 0, KEYEVENTF_KEYUP)]);
 }
 
-// ---------- presse-papier ----------
+// ---------- clipboard ----------
 
 pub struct ClipSnapshot(Vec<(u32, Vec<u8>)>);
 
@@ -95,7 +95,7 @@ pub fn SaveClipboard() -> ClipSnapshot {
     unsafe {
         let mut F = EnumClipboardFormats(0);
         while F != 0 {
-            // formats GDI (bitmap, palette, métafichiers) : pas des HGLOBAL
+            // GDI formats (bitmap, palette, metafiles): not HGLOBALs
             if ![2u32, 3, 9, 14].contains(&F) {
                 let H = GetClipboardData(F);
                 if !H.is_null() {
@@ -124,7 +124,7 @@ fn PutGlobal(Format: u32, Bytes: &[u8]) {
     }
 }
 
-/// Texte au presse-papier ; `Private` : exclu de l'historique Win+V et de la synchro cloud
+/// Text to the clipboard; `Private`: excluded from Win+V history and cloud sync
 pub fn SetClipboardText(Text: &str, Private: bool) {
     if !OpenClip() { return; }
     unsafe {
@@ -149,7 +149,7 @@ pub fn RestoreClipboard(S: &ClipSnapshot) {
     }
 }
 
-// ---------- fenêtre cible ----------
+// ---------- target window ----------
 
 fn IntegrityOfProcess(Pid: u32) -> Option<u32> {
     unsafe {
@@ -170,7 +170,7 @@ fn IntegrityOfProcess(Pid: u32) -> Option<u32> {
     }
 }
 
-/// true si l'injection dans cette fenêtre sera bloquée par UIPI (processus plus élevé ou inaccessible)
+/// true if injection into this window will be blocked by UIPI (more elevated or inaccessible process)
 pub fn IsElevatedTarget(Hwnd: HWND) -> bool {
     let mut Pid = 0u32;
     unsafe { GetWindowThreadProcessId(Hwnd, &mut Pid) };
@@ -198,11 +198,11 @@ pub fn ClassName(H: HWND) -> String {
     String::from_utf16_lossy(&B[..N.max(0) as usize])
 }
 
-/// Classes de fenêtre principale où l'on colle toujours au lieu de taper
+/// Main window classes where we always paste instead of typing
 const PASTE_CLASSES: &[&str] = &["Notepad"];
 
-/// Bloc de texte personnalisé (D37). Sur plusieurs lignes, toujours collé : une frappe de la touche Entrée
-/// enverrait le message dans une messagerie.
+/// Custom text block (D37). Multi-line, always pasted: a typed Enter keystroke
+/// would send the message in a messaging app.
 pub fn InsertBlock(Hwnd: HWND, Text: &str, ShiftEnter: bool) -> Method {
     if !Text.contains('\n') || IsElevatedTarget(Hwnd) { return Insert(Hwnd, Text, ShiftEnter); }
     Paste(&Text.replace('\n', "\r\n"));
@@ -217,17 +217,17 @@ fn Paste(Text: &str) {
     RestoreClipboard(&Before);
 }
 
-/// Insère `Text` dans la fenêtre `Hwnd` (qui doit être au premier plan) selon D20 / D10
+/// Inserts `Text` into window `Hwnd` (which must be in the foreground) per D20 / D10
 pub fn Insert(Hwnd: HWND, Text: &str, ShiftEnter: bool) -> Method {
     if Text.is_empty() { return Method::Skipped; }
     if IsElevatedTarget(Hwnd) {
-        SetClipboardText(Text, false); // l'utilisateur doit pouvoir le coller : pas d'exclusion
+        SetClipboardText(Text, false); // the user must be able to paste it: no exclusion
         return Method::Admin;
     }
-    // Bloc-notes de Windows 11 : la frappe simulée (VK_PACKET) y arrive transformée en points (« On peut …… »,
-    // test réel) alors que le même contrôle RichEditD2DPT hébergé ailleurs reçoit le texte intact : collage d'office
+    // Windows 11 Notepad: simulated typing (VK_PACKET) arrives there turned into dots ("On peut ……",
+    // real test) while the same RichEditD2DPT control hosted elsewhere receives the text intact: always paste
     let ForcePaste = PASTE_CLASSES.contains(&ClassName(Hwnd).as_str());
-    // les retours ligne passent toujours par la frappe (Maj+Entrée éventuel) ; sinon presse-papier au-delà du seuil
+    // line breaks always go through typing (Shift+Enter if set); otherwise clipboard above the threshold
     if !ForcePaste && (Text.chars().count() <= TYPE_MAX_CHARS || (ShiftEnter && Text.contains('\n'))) {
         TypeText(Text, ShiftEnter);
         return Method::Typed;

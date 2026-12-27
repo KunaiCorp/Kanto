@@ -1,5 +1,5 @@
-// Enveloppe minimale de whisper.cpp : chargement d'un modèle (Whisper ou Parakeet), transcription d'un segment,
-// VAD Silero en flux
+// Minimal wrapper around whisper.cpp: loading a model (Whisper or Parakeet), transcribing a segment,
+// streaming Silero VAD
 use crate::ffi::*;
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -7,11 +7,11 @@ use std::sync::Arc;
 use std::time::Instant;
 
 unsafe extern "C" fn LogCb(Level: ggml_log_level, Text: *const c_char, _U: *mut c_void) {
-    // 3 = WARN, 4 = ERROR (INFO et DEBUG masqués : la VAD en flux logue à chaque appel)
+    // 3 = WARN, 4 = ERROR (INFO and DEBUG hidden: the streaming VAD logs on every call)
     let L = Level as i32;
     if (L == 3 || L == 4) && !Text.is_null() {
         let S = CStr::from_ptr(Text).to_string_lossy();
-        // émis quand on interrompt volontairement un texte partiel (abort_callback)
+        // emitted when a partial text is deliberately aborted (abort_callback)
         if S.contains("failed to encode") || S.contains("failed to decode") { return; }
         eprint!("[whisper] {}", CStr::from_ptr(Text).to_string_lossy());
     }
@@ -32,7 +32,7 @@ pub struct Transcript {
 
 enum Model {
     Whisper(*mut whisper_context),
-    /// contexte (poids) partageable entre moteurs, état de calcul propre à chacun
+    /// context (weights) shareable between engines, each with its own compute state
     Parakeet(Arc<ParakeetCtx>, *mut parakeet_state),
 }
 
@@ -66,14 +66,14 @@ unsafe extern "C" fn EncoderBeginCb(_C: *mut whisper_context, _S: *mut whisper_s
 static NEVER: AtomicBool = AtomicBool::new(false);
 
 impl Engine {
-    /// `Gpu` : indice du GPU (ordre de whisper.cpp : GPU dédiés et intégrés), None = processeur
+    /// `Gpu`: GPU index (whisper.cpp order: dedicated and integrated GPUs), None = CPU
     pub fn Load(Path: &str, Name: &str, Gpu: Option<i32>) -> Result<Self, String> {
         EnsureBackends();
         let C = CString::new(Path).unwrap();
         let T0 = Instant::now();
         let Ctx = {
             let _G = GGML_LOCK.lock().unwrap();
-            // le moteur se déduit du nom : ggml-parakeet-*.bin n'est pas un modèle Whisper
+            // the engine is inferred from the name: ggml-parakeet-*.bin is not a Whisper model
             if Name.starts_with("parakeet") {
                 let mut P = unsafe { parakeet_context_default_params() };
                 P.use_gpu = Gpu.is_some();
@@ -89,28 +89,28 @@ impl Engine {
             }
         };
         let Some(Ctx) = Ctx else {
-            return Err(format!("chargement impossible : {Path}"));
+            return Err(crate::TrF!("chargement impossible : {}", "could not load: {}", Path));
         };
-        eprintln!("modèle {Name} chargé en {} ms ({})", T0.elapsed().as_millis(), Gpu.map(|g| format!("GPU {g}")).unwrap_or("CPU".into()));
+        eprintln!("model {Name} loaded in {} ms ({})", T0.elapsed().as_millis(), Gpu.map(|g| format!("GPU {g}")).unwrap_or("CPU".into()));
         Ok(Self { Ctx, Name: Name.into() })
     }
 
-    /// Second moteur sur les mêmes poids (texte partiel avec Parakeet) : évite de charger le modèle deux fois.
-    /// None pour Whisper.
+    /// Second engine on the same weights (partial text with Parakeet): avoids loading the model twice.
+    /// None for Whisper.
     pub fn Fork(&self) -> Option<Engine> {
         let Model::Parakeet(Ctx, _) = &self.Ctx else { return None };
         let _G = GGML_LOCK.lock().unwrap();
         ParakeetState(Ctx.clone()).map(|Ctx| Engine { Ctx, Name: self.Name.clone() })
     }
 
-    /// Transcrit un segment 16 kHz mono. `Abort` interrompt le calcul (texte partiel dépassé).
+    /// Transcribes a 16 kHz mono segment. `Abort` interrupts the computation (outdated partial text).
     pub fn Transcribe(&self, Samples: &[f32], Threads: i32, Abort: Option<&AtomicBool>, Fallback: bool) -> Option<Transcript> {
         self.TranscribeCtx(Samples, Threads, Abort, Fallback, false)
     }
 
-    /// `FullCtx` : contexte audio complet (1500 trames), pour la 2e tentative quand la sortie n'est que ponctuation
+    /// `FullCtx`: full audio context (1500 frames), for the 2nd attempt when the output is only punctuation
     pub fn TranscribeCtx(&self, Samples: &[f32], Threads: i32, Abort: Option<&AtomicBool>, Fallback: bool, FullCtx: bool) -> Option<Transcript> {
-        // whisper.cpp ignore les entrées < 1 s : complément de silence
+        // whisper.cpp ignores inputs < 1 s: pad with silence
         let mut Buf = Samples.to_vec();
         if Buf.len() < 17_600 {
             Buf.resize(17_600, 0.0);
@@ -122,7 +122,7 @@ impl Engine {
         };
         let mut P = unsafe { whisper_full_default_params(whisper_sampling_strategy_WHISPER_SAMPLING_GREEDY) };
         P.n_threads = Threads;
-        P.language = b"fr\0".as_ptr() as *const c_char;
+        P.language = match crate::i18n::Current() { crate::i18n::Lang::Fr => c"fr", crate::i18n::Lang::En => c"en" }.as_ptr();
         P.no_context = true;
         P.single_segment = true;
         P.no_timestamps = true;
@@ -131,14 +131,14 @@ impl Engine {
         P.print_timestamps = false;
         P.print_special = false;
         P.suppress_blank = true;
-        // contexte audio réduit à la durée du segment (D17) : 50 trames par seconde + marge
-        // plancher de 384 trames (7,7 s) : en dessous, les segments courts (~1,5 s) partent en boucle de répétition
+        // audio context reduced to the segment duration (D17): 50 frames per second + margin
+        // floor of 384 frames (7.7 s): below that, short segments (~1.5 s) go into a repetition loop
         P.audio_ctx = if FullCtx { 1500 } else { ((Buf.len() as f64 / 16_000.0 * 50.0) as i32 + 64).clamp(384, 1500) };
-        // plafond de jetons (~10 par seconde d'audio) : sans lui, une boucle de répétition sur un segment court
-        // a coûté 8,6 s d'inférence (replis en température successifs, spike phase 2)
+        // token cap (~10 per second of audio): without it, a repetition loop on a short segment
+        // cost 8.6 s of inference (successive temperature fallbacks, phase 2 spike)
         P.max_tokens = (Samples.len() as f64 / 16_000.0 * 10.0) as i32 + 10;
         if !Fallback {
-            // texte partiel : pas de repli en température
+            // partial text: no temperature fallback
             P.temperature_inc = 0.0;
         }
         P.abort_callback = Some(AbortCb);
@@ -167,13 +167,13 @@ impl Drop for Engine {
     fn drop(&mut self) {
         match &self.Ctx {
             Model::Whisper(X) => unsafe { whisper_free(*X) },
-            // le contexte partagé est libéré avec son dernier Arc
+            // the shared context is freed with its last Arc
             Model::Parakeet(_, State) => unsafe { parakeet_free_state(*State) },
         }
     }
 }
 
-/// Parakeet : langue détectée par le modèle (pas de réglage), pas de probabilité d'absence de parole
+/// Parakeet: language detected by the model (no setting), no no-speech probability
 fn Parakeet(Ctx: *mut parakeet_context, State: *mut parakeet_state, Buf: &[f32], Threads: i32, Flag: &AtomicBool) -> Option<Transcript> {
     let mut P = unsafe { parakeet_full_default_params(parakeet_sampling_strategy_PARAKEET_SAMPLING_GREEDY) };
     P.n_threads = Threads;
@@ -192,7 +192,7 @@ fn Parakeet(Ctx: *mut parakeet_context, State: *mut parakeet_state, Buf: &[f32],
     Some(Transcript { Text: Text.trim().to_string(), NoSpeech: 0.0, Ms: T0.elapsed().as_millis() })
 }
 
-/// VAD Silero en flux : une probabilité de parole par fenêtre de 512 échantillons (32 ms)
+/// Streaming Silero VAD: one speech probability per 512-sample window (32 ms)
 pub struct Vad {
     Ctx: *mut whisper_vad_context,
 }
@@ -206,7 +206,7 @@ impl Vad {
         let C = CString::new(Path).unwrap();
         let Ctx = unsafe { whisper_vad_init_from_file_with_params(C.as_ptr(), P) };
         if Ctx.is_null() {
-            return Err(format!("VAD introuvable : {Path}"));
+            return Err(crate::TrF!("VAD introuvable : {}", "VAD not found: {}", Path));
         }
         Ok(Self { Ctx })
     }
@@ -235,23 +235,23 @@ impl Drop for Vad {
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct GpuInfo {
-    /// valeur de gpu_device pour whisper.cpp
+    /// gpu_device value for whisper.cpp
     pub Index: i32,
     pub Name: String,
     pub Description: String,
     pub Integrated: bool,
 }
 
-/// Sérialise les appels ggml sensibles (énumération des périphériques, initialisation d'un contexte) :
-/// un chargement de modèle concurrent d'une énumération Vulkan a bloqué l'app (mini-bench, spike D18)
+/// Serializes the sensitive ggml calls (device enumeration, context initialization):
+/// a model load concurrent with a Vulkan enumeration hung the app (mini-bench, D18 spike)
 pub static GGML_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 static GPUS: std::sync::OnceLock<Vec<GpuInfo>> = std::sync::OnceLock::new();
 static BACKENDS: std::sync::Once = std::sync::Once::new();
 
-/// Charge les backends ggml placés à côté de l'exe (ggml-cpu-<variante>.dll, ggml-vulkan.dll) : la meilleure
-/// variante CPU pour ce processeur, et Vulkan seulement si le pilote est là (D24). Obligatoire avant tout usage.
+/// Loads the ggml backends located next to the exe (ggml-cpu-<variant>.dll, ggml-vulkan.dll): the best
+/// CPU variant for this processor, and Vulkan only if the driver is there (D24). Mandatory before any use.
 pub fn EnsureBackends() {
-    // dossier de ggml.dll (et non celui de l'exe : les exemples et tests cargo tournent ailleurs que leurs DLL)
+    // folder of ggml.dll (not of the exe: cargo examples and tests run away from their DLLs)
     BACKENDS.call_once(|| unsafe {
         use windows_sys::Win32::System::LibraryLoader::{GetModuleFileNameW, GetModuleHandleW};
         let Name: Vec<u16> = "ggml.dll\0".encode_utf16().collect();
@@ -264,7 +264,7 @@ pub fn EnsureBackends() {
     });
 }
 
-/// GPU vus par ggml, dans l'ordre utilisé par whisper.cpp pour gpu_device (énumérés une fois par processus)
+/// GPUs seen by ggml, in the order whisper.cpp uses for gpu_device (enumerated once per process)
 pub fn ListGpus() -> Vec<GpuInfo> {
     GPUS.get_or_init(|| { EnsureBackends(); let _G = GGML_LOCK.lock().unwrap(); EnumGpus() }).clone()
 }
@@ -275,7 +275,7 @@ fn EnumGpus() -> Vec<GpuInfo> {
         for I in 0..ggml_backend_dev_count() {
             let D = ggml_backend_dev_get(I);
             let T = ggml_backend_dev_type(D) as i32;
-            // 1 = GPU dédié, 2 = GPU intégré (enum ggml_backend_dev_type)
+            // 1 = dedicated GPU, 2 = integrated GPU (enum ggml_backend_dev_type)
             if T == 1 || T == 2 {
                 let Name = CStr::from_ptr(ggml_backend_dev_name(D)).to_string_lossy().into_owned();
                 let Description = CStr::from_ptr(ggml_backend_dev_description(D)).to_string_lossy().into_owned();

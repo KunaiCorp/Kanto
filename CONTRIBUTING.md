@@ -1,67 +1,67 @@
-# Contribuer à Kanto
+# Contributing to Kanto
 
-Merci de l'intérêt porté au projet. Les échanges suivent le [code de conduite](CODE_OF_CONDUCT.md).
+Thank you for your interest in the project. Interactions follow the [code of conduct](CODE_OF_CONDUCT.md).
 
-## Signaler un bug
+## Reporting a bug
 
-Ouvrir une *issue* en précisant :
+Open an *issue* stating:
 
-- la version de Kanto et celle de Windows ;
-- le processeur, la carte graphique et le modèle choisi (Base, Small, Large v3 Turbo) ;
-- l'application dans laquelle le texte devait s'écrire ;
-- ce qui était attendu, ce qui s'est passé, et comment le reproduire.
+- the Kanto version and the Windows version;
+- the processor, the graphics card and the selected model (Base, Small, Large v3 Turbo);
+- the application the text was supposed to be written into;
+- what was expected, what happened, and how to reproduce it.
 
-Le journal `%LOCALAPPDATA%\Kanto\journal.log` aide au diagnostic, mais **il contient le texte dicté** : le relire et retirer tout ce qui est privé avant d'en publier un extrait.
+The log `%LOCALAPPDATA%\Kanto\journal.log` helps with diagnosis, but **it contains the dictated text**: reread it and remove anything private before publishing an excerpt.
 
-Pour une faille de sécurité, ne pas ouvrir d'*issue* publique : écrire à <kunai-technology@proton.me>.
+For a security vulnerability, do not open a public *issue*: write to <kunai-technology@proton.me>.
 
-## Proposer une évolution
+## Proposing a change
 
-Ouvrir une *issue* avant de coder, sauf pour une petite correction. Les décisions de conception (les repères « D… ») et leurs raisons sont dans [`WHITEPAPER.md`](WHITEPAPER.md).
+Open an *issue* before coding, except for a small fix. Design decisions (the "D…" references) and their reasons are in [`WHITEPAPER.md`](WHITEPAPER.md).
 
-Un principe n'est pas négociable : la voix et le texte restent sur le poste. Le réseau ne sert qu'à télécharger les modèles et à tester la connexion.
+One principle is non-negotiable: voice and text stay on the machine. The network is only used to download models and to test the connection.
 
-## Préparer son poste
+## Setting up your machine
 
-Les prérequis, la compilation et le lancement sont décrits dans le [README](README.md#développement).
+Requirements, building and running are described in the [README](README.md#development).
 
-## Règles de code
+## Code rules
 
-- Noms en anglais, commentaires en français.
-- Variables en `PascalCase`, y compris en Rust, TypeScript et Python.
-- Scripts PowerShell compatibles 5.1 et 7.
-- Interface en français, lisible en thème clair et en thème sombre.
-- La capsule ne doit jamais prendre le focus, sinon le texte dicté n'arrive plus dans la bonne fenêtre.
-- Un nouveau composant tiers doit être ajouté à [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
+- Names and comments in English. Older comments are still in French; translate them when you touch that code.
+- Variables in `PascalCase`, including in Rust, TypeScript and Python.
+- PowerShell scripts compatible with 5.1 and 7.
+- Interface in French and English (every user-facing string in both, see D39), readable in light and dark themes.
+- The capsule must never take focus, otherwise the dictated text no longer reaches the right window.
+- A new third-party component must be added to [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
 
-## Vérifier avant d'envoyer
+## Check before submitting
 
 ```bash
-cargo test -p kanto-core --release   # tests unitaires
-cd app && npm run build              # types et interface
+cargo test -p kanto-core --release   # unit tests
+cd app && npm run build              # types and interface
 ```
 
-Pour un changement du moteur, de l'insertion ou de la capsule, lancer aussi le test de bout en bout (voir [Tests](README.md#tests)). Essayer enfin avec sa propre voix : les fichiers audio de test sont en voix de synthèse, plus nette qu'une vraie.
+For a change to the engine, insertion or the capsule, also run the end-to-end test (see [Tests](README.md#tests)). Finally, try it with your own voice: the test audio files use synthetic speech, which is clearer than a real voice.
 
-Les tests ne doivent toucher ni la configuration, ni le presse-papier, ni les fenêtres de la personne qui les lance.
+Tests must not touch the configuration, clipboard or windows of the person running them.
 
-## Envoyer une *pull request*
+## Submitting a *pull request*
 
-- Un seul sujet par *pull request*, avec des messages de commit courts, en français.
-- Expliquer le pourquoi du changement et ce qui a été testé.
-- Joindre une capture d'écran si l'interface change.
-- Mettre à jour le README ou le whitepaper si le comportement change.
+- One topic per *pull request*, with short commit messages, in English.
+- Explain why the change is made and what was tested.
+- Attach a screenshot if the interface changes.
+- Update the README or the whitepaper if behaviour changes.
 
-## Licence des contributions
+## Contribution licensing
 
-Vous gardez les droits d'auteur sur votre contribution. En l'envoyant :
+You keep the copyright on your contribution. By submitting it:
 
-1. vous acceptez qu'elle soit distribuée sous la licence du projet, [GNU AGPL v3.0](LICENSE) ;
-2. vous accordez en plus à Jeremy CHOMAZ, auteur du projet, le droit non exclusif, gratuit, irrévocable, transférable, valable dans le monde entier et pour toute la durée légale de protection des droits d'auteur, de reproduire, modifier, distribuer et exploiter cette contribution, et d'en accorder des sous-licences, sur tout support et sous toute autre licence, y compris commerciale ;
-3. vous confirmez en être l'auteur ou avoir le droit de la proposer à ces conditions, avec l'accord de votre employeur si nécessaire.
+1. you agree that it is distributed under the project license, [GNU AGPL v3.0](LICENSE);
+2. you additionally grant Jeremy CHOMAZ, the project author, a non-exclusive, free of charge, irrevocable, transferable, worldwide right, for the entire legal term of copyright protection, to reproduce, modify, distribute and exploit this contribution, and to grant sublicenses of it, on any medium and under any other license, including commercial ones;
+3. you confirm that you are its author or have the right to submit it on these terms, with your employer's consent if necessary.
 
-Le point 2 permet de proposer Kanto sous une licence commerciale sans devoir recontacter chaque contributeur. Les versions déjà publiées sous la licence du projet le restent.
+Point 2 makes it possible to offer Kanto under a commercial license without having to contact every contributor again. Versions already released under the project license remain so.
 
-Pour marquer votre accord, ajoutez cette phrase dans la description de votre *pull request* :
+To mark your agreement, add this sentence to the description of your *pull request*:
 
-> J'ai lu et j'accepte la section « Licence des contributions » de CONTRIBUTING.md.
+> I have read and accept the "Contribution licensing" section of CONTRIBUTING.md.

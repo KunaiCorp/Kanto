@@ -1,5 +1,5 @@
-// Lancement à l'ouverture de session : valeur « Kanto » de HKCU\...\CurrentVersion\Run (par utilisateur,
-// sans administrateur). Le registre fait foi : la case des réglages reflète toujours son état réel.
+// Launch at sign-in: "Kanto" value of HKCU\...\CurrentVersion\Run (per user,
+// no administrator). The registry is authoritative: the settings checkbox always reflects its actual state.
 use windows_sys::Win32::Foundation::ERROR_SUCCESS;
 use windows_sys::Win32::System::Registry::*;
 
@@ -10,13 +10,13 @@ fn Wide(S: &str) -> Vec<u16> {
     S.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-/// Commande attendue : chemin de l'exe en cours, entre guillemets
+/// Expected command: path of the running exe, quoted
 fn Command() -> Result<String, String> {
     let Exe = std::env::current_exe().map_err(|e| e.to_string())?;
     Ok(format!("\"{}\"", Exe.display()))
 }
 
-/// Valeur actuelle de la clé Run (None si absente)
+/// Current value of the Run key (None if absent)
 fn Read() -> Option<String> { ReadNamed(VALUE_NAME) }
 
 fn ReadNamed(ValueName: &str) -> Option<String> {
@@ -48,10 +48,10 @@ fn SetNamed(ValueName: &str, Enabled: bool) -> Result<(), String> {
             if C == windows_sys::Win32::Foundation::ERROR_FILE_NOT_FOUND { ERROR_SUCCESS } else { C }
         }
     };
-    if Code == ERROR_SUCCESS { Ok(()) } else { Err(format!("Lancement à l'ouverture de session : erreur du registre {Code}")) }
+    if Code == ERROR_SUCCESS { Ok(()) } else { Err(kanto_core::TrF!("Lancement à l'ouverture de session : erreur du registre {}", "Launch at sign-in: registry error {}", Code)) }
 }
 
-/// Au démarrage : si l'exe a été déplacé (version portable), la valeur pointe vers l'ancien chemin
+/// At startup: if the exe was moved (portable version), the value points to the old path
 pub fn RefreshPath() {
     if let (Some(Current), Ok(Expected)) = (Read(), Command()) {
         if !Current.eq_ignore_ascii_case(&Expected) {
@@ -63,7 +63,7 @@ pub fn RefreshPath() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    // valeur de test distincte : ne touche pas à celle de l'utilisateur
+    // distinct test value: does not touch the user's
     #[test]
     fn SetReadDelete() {
         let N = "KantoTest";
@@ -71,6 +71,6 @@ mod tests {
         assert_eq!(ReadNamed(N), Some(Command().unwrap()));
         SetNamed(N, false).unwrap();
         assert_eq!(ReadNamed(N), None);
-        SetNamed(N, false).unwrap(); // déjà absente : sans erreur
+        SetNamed(N, false).unwrap(); // already absent: no error
     }
 }

@@ -1,6 +1,6 @@
-// Détecteur de double appui sur Ctrl (logique pure, testable sans Windows)
-// Règle D15 : deux appuis « propres » de Ctrl (aucune autre touche, maintenu <= MaxHold ms)
-// séparés de <= MaxGap ms (relâchement du 1er → relâchement du 2e).
+// Ctrl double-tap detector (pure logic, testable without Windows)
+// Rule D15: two "clean" Ctrl taps (no other key, held <= MaxHold ms)
+// separated by <= MaxGap ms (release of the 1st → release of the 2nd).
 
 pub struct DoubleCtrl {
     pub MaxHold: u32,
@@ -22,11 +22,11 @@ impl DoubleCtrl {
         Self { MaxHold, MaxGap, CtrlDown: false, DownAt: 0, Dirty: false, LastTap: None }
     }
 
-    /// Renvoie true quand un double Ctrl est reconnu. `T` = horodatage en ms (KBDLLHOOKSTRUCT.time).
+    /// Returns true when a double Ctrl is recognized. `T` = timestamp in ms (KBDLLHOOKSTRUCT.time).
     pub fn Feed(&mut self, K: Key, T: u32) -> bool {
         match K {
             Key::CtrlDown => {
-                // la répétition automatique renvoie des « down » successifs : on ignore
+                // auto-repeat sends successive "down" events: ignored
                 if !self.CtrlDown {
                     self.CtrlDown = true;
                     self.DownAt = T;

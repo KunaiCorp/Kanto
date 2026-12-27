@@ -1,5 +1,5 @@
-// Raccourci global (D15) : double Ctrl via hook clavier bas niveau, ou Ctrl+Alt+Espace via RegisterHotKey,
-// sur un thread dédié qui possède la boucle de messages
+// Global shortcut (D15): double Ctrl via a low-level keyboard hook, or Ctrl+Alt+Space via RegisterHotKey,
+// on a dedicated thread that owns the message loop
 use crate::hotkey_detector::{DoubleCtrl, Key};
 use crate::insert::OWN_MARK;
 use crate::settings::Shortcut;
@@ -36,7 +36,7 @@ unsafe extern "system" fn HookProc(Code: i32, WParam: WPARAM, LParam: LPARAM) ->
                 _ => None,
             };
             if let Some(E) = Ev {
-                // le hook doit répondre vite : le rappel ne fait qu'envoyer un message au moteur
+                // the hook must return fast: the callback only sends a message to the engine
                 if let Ok(mut G) = STATE.try_lock() {
                     if let Some((D, Cb)) = G.as_mut() {
                         if D.Feed(E, K.time) { Cb(); }
@@ -53,7 +53,7 @@ unsafe fn Apply(Mode: u32) -> Result<(), String> {
     if Mode == 1 {
         if RegisterHotKey(null_mut(), HOTKEY_ID, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_SPACE as u32) == 0 {
             DOUBLE_CTRL.store(true, SeqCst);
-            return Err("Ctrl+Alt+Espace est déjà utilisé par une autre application".into());
+            return Err(crate::Tr!("Ctrl+Alt+Espace est déjà utilisé par une autre application", "Ctrl+Alt+Space is already used by another application").into());
         }
         DOUBLE_CTRL.store(false, SeqCst);
     } else {
@@ -62,14 +62,14 @@ unsafe fn Apply(Mode: u32) -> Result<(), String> {
     Ok(())
 }
 
-/// Installe le raccourci ; `OnShortcut` est appelé sur le thread du raccourci (rester bref)
+/// Installs the shortcut; `OnShortcut` is called on the shortcut thread (keep it short)
 pub fn Install(OnShortcut: impl Fn() + Send + 'static) -> Result<(), String> {
     *STATE.lock().unwrap() = Some((DoubleCtrl::new(300, 400), Box::new(OnShortcut)));
     let (Tx, Rx) = channel();
     std::thread::Builder::new().name("hotkey".into()).spawn(move || unsafe {
         THREAD.store(GetCurrentThreadId(), SeqCst);
         let H = SetWindowsHookExW(WH_KEYBOARD_LL, Some(HookProc), GetModuleHandleW(null()), 0);
-        let _ = Tx.send(if H.is_null() { Err(format!("SetWindowsHookExW : {}", GetLastError())) } else { Ok(()) });
+        let _ = Tx.send(if H.is_null() { Err(format!("SetWindowsHookExW: {}", GetLastError())) } else { Ok(()) });
         let mut M: MSG = std::mem::zeroed();
         while GetMessageW(&mut M, null_mut(), 0, 0) > 0 {
             match M.message {
@@ -87,13 +87,13 @@ pub fn Install(OnShortcut: impl Fn() + Send + 'static) -> Result<(), String> {
     Rx.recv().map_err(|e| e.to_string())?
 }
 
-/// Change de raccourci (RegisterHotKey doit être appelé sur le thread de la boucle de messages)
+/// Changes the shortcut (RegisterHotKey must be called on the message loop thread)
 pub fn SetShortcut(S: Shortcut) -> Result<(), String> {
     let Id = THREAD.load(SeqCst);
-    if Id == 0 { return Err("raccourci non installé".into()); }
+    if Id == 0 { return Err(crate::Tr!("raccourci non installé", "shortcut not installed").into()); }
     let (Tx, Rx) = channel();
     *REPLY.lock().unwrap() = Some(Tx);
     let Mode = if S == Shortcut::CtrlAltSpace { 1 } else { 0 };
     unsafe { PostThreadMessageW(Id, WM_SET_SHORTCUT, Mode, 0) };
-    Rx.recv_timeout(Duration::from_secs(2)).map_err(|_| "pas de réponse du thread du raccourci".to_string())?
+    Rx.recv_timeout(Duration::from_secs(2)).map_err(|_| crate::Tr!("pas de réponse du thread du raccourci", "no response from the shortcut thread").to_string())?
 }

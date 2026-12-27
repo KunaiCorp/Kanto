@@ -1,8 +1,8 @@
-// Moteur de dictée mains libres (D4, D7) : micro → VAD Silero en flux → segment à chaque pause
-// → transcription finale (D17) + texte partiel (D19) → filtre, commandes (D21), mise en forme (D20) → insertion
+// Hands-free dictation engine (D4, D7): mic → streaming Silero VAD → segment at each pause
+// → final transcription (D17) + partial text (D19) → filter, commands (D21), formatting (D20) → insertion
 //
-// Threads : « session » (VAD, possède le flux micro), « final » (small, ordre des insertions garanti),
-// « partial » (base, ou Parakeet quand il est le modèle principal ; priorité basse, interrompu à la fin de parole).
+// Threads: "session" (VAD, owns the mic stream), "final" (small, insertion order guaranteed),
+// "partial" (base, or Parakeet when it is the main model; low priority, aborted when speech ends).
 use crate::{audio, engine, insert, text};
 use serde::Serialize;
 use std::collections::VecDeque;
@@ -12,13 +12,13 @@ use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender, TryRecvError}
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-const START_P: f32 = 0.5; // entrée en parole
-const KEEP_P: f32 = 0.35; // maintien (hystérésis)
-const PREROLL_CHUNKS: usize = 10; // 320 ms avant le début détecté
-const TAIL_MS: usize = 200; // silence conservé après la dernière trame parlée
+const START_P: f32 = 0.5; // speech onset
+const KEEP_P: f32 = 0.35; // hold (hysteresis)
+const PREROLL_CHUNKS: usize = 10; // 320 ms before the detected start
+const TAIL_MS: usize = 200; // silence kept after the last voiced frame
 const MIN_SPEECH_MS: usize = 250;
 const MAX_SEGMENT_S: usize = 28;
-/// début d'écoute ignoré, en ms : l'application y joue son signal, que le micro entend
+/// ignored start of listening, in ms: the app plays its cue then, and the mic hears it
 pub static MUTE_MS: AtomicU32 = AtomicU32::new(0);
 const VAD_MODEL: &str = "silero-v5.1.2";
 
@@ -32,17 +32,17 @@ pub struct Config {
     pub HangoverMs: usize,
     pub PartialIntervalMs: u64,
     pub MicBufferMs: u32,
-    /// None = micro par défaut
+    /// None = default microphone
     pub MicName: Option<String>,
-    /// « à la ligne » = Maj+Entrée
+    /// "à la ligne" = Shift+Enter
     pub NewLineShift: bool,
-    /// None = processeur, Some(n) = GPU n (D18)
+    /// None = CPU, Some(n) = GPU n (D18)
     pub Gpu: Option<i32>,
-    /// false : n'insère rien (affichage seul)
+    /// false: inserts nothing (display only)
     pub Insert: bool,
-    /// garde-fou des tests : n'insère que dans les fenêtres de cette classe
+    /// test safeguard: only inserts into windows of this class
     pub InsertClass: Option<String>,
-    /// tests : rejoue ce WAV au lieu du micro
+    /// tests: replays this WAV instead of the mic
     pub FileSource: Option<String>,
 }
 
@@ -94,7 +94,7 @@ pub type Sink = Arc<dyn Fn(Event) + Send + Sync>;
 enum Ctl {
     Start,
     Shutdown,
-    /// Flush : transcrire la phrase en cours (arrêt manuel) ou la jeter (« fin de dictée »)
+    /// Flush: transcribe the current sentence (manual stop) or drop it ("fin de dictée")
     Stop { Flush: bool },
 }
 
@@ -122,7 +122,7 @@ pub struct Dictation {
 }
 
 impl Dictation {
-    /// Charge les modèles en arrière-plan (événement State Loading puis Idle ou Error)
+    /// Loads the models in the background (State event Loading, then Idle or Error)
     pub fn Spawn(Cfg: Config, Sink: Sink) -> Dictation {
         let S = Arc::new(Shared {
             Shutdown: AtomicBool::new(false),
@@ -144,7 +144,7 @@ impl Dictation {
 }
 
 impl Drop for Dictation {
-    /// Arrête la session et libère les modèles (rechargement après changement de réglages)
+    /// Stops the session and frees the models (reload after a settings change)
     fn drop(&mut self) {
         self.S.Shutdown.store(true, SeqCst);
         let _ = self.Tx.send(Ctl::Shutdown);
@@ -168,7 +168,7 @@ fn SessionThread(Cfg: Config, Sink: Sink, S: Arc<Shared>, Rx: Receiver<Ctl>, Sel
             }),
             None => None,
         };
-        // préchauffage : la 1re inférence alloue les tampons
+        // warm-up: the 1st inference allocates the buffers
         let Warm = vec![0.0f32; 32_000];
         let _ = Final.Transcribe(&Warm, Cfg.Threads, None, false);
         if let Some(P) = &Partial { let _ = P.Transcribe(&Warm, Cfg.PartialThreads, None, false); }
@@ -177,7 +177,7 @@ fn SessionThread(Cfg: Config, Sink: Sink, S: Arc<Shared>, Rx: Receiver<Ctl>, Sel
     let (mut Vad, Final, Partial) = match Loaded {
         Ok(V) => V,
         Err(E) => {
-            Sink(Event::Error { Message: format!("Modèles introuvables ({E}). Dossier : {}", Cfg.ModelsDir.display()) });
+            Sink(Event::Error { Message: crate::TrF!("Modèles introuvables ({}). Dossier : {}", "Models not found ({}). Folder: {}", E, Cfg.ModelsDir.display()) });
             Sink(Event::State { State: State::Error, Detail: Some(E) });
             return;
         }
@@ -204,13 +204,13 @@ fn SessionThread(Cfg: Config, Sink: Sink, S: Arc<Shared>, Rx: Receiver<Ctl>, Sel
         }
         if S.Shutdown.load(SeqCst) { break; }
     }
-    // JobTx libéré ici : le thread final se termine, le thread partiel voit Shutdown
+    // JobTx dropped here: the final thread ends, the partial thread sees Shutdown
 }
 
-/// Renvoie true si l'arrêt complet du moteur a été demandé pendant la session
+/// Returns true if a full engine shutdown was requested during the session
 fn RunSession(Cfg: &Config, Sink: &Sink, S: &Arc<Shared>, Vad: &mut engine::Vad, Rx: &Receiver<Ctl>, JobTx: &Sender<Job>) -> bool {
     let (ATx, ARx) = channel::<Vec<f32>>();
-    let _Mic; // le flux micro vit jusqu'à la fin de la session (non Send : créé sur ce thread)
+    let _Mic; // the mic stream lives until the end of the session (not Send: created on this thread)
     if let Some(F) = &Cfg.FileSource {
         if let Err(E) = audio::StartFile(F, ATx) { Sink(Event::Error { Message: E }); return false; }
         _Mic = None;
@@ -218,7 +218,7 @@ fn RunSession(Cfg: &Config, Sink: &Sink, S: &Arc<Shared>, Vad: &mut engine::Vad,
         match audio::StartMic(ATx, Cfg.MicBufferMs, Cfg.MicName.as_deref()) {
             Ok((St, _Info)) => _Mic = Some(St),
             Err(E) => {
-                Sink(Event::Error { Message: format!("Micro : {E}") });
+                Sink(Event::Error { Message: crate::TrF!("Micro : {}", "Microphone: {}", E) });
                 Sink(Event::State { State: State::Idle, Detail: None });
                 return false;
             }
@@ -260,9 +260,9 @@ fn RunSession(Cfg: &Config, Sink: &Sink, S: &Arc<Shared>, Vad: &mut engine::Vad,
         let C = match ARx.recv_timeout(Duration::from_millis(50)) {
             Ok(C) => C,
             Err(RecvTimeoutError::Timeout) => continue,
-            Err(RecvTimeoutError::Disconnected) => break, // fin du fichier de test
+            Err(RecvTimeoutError::Disconnected) => break, // end of the test file
         };
-        // niveau micro pour le HUD, toutes les 64 ms
+        // mic level for the HUD, every 64 ms
         LevelAcc.0 += C.iter().map(|v| v * v).sum::<f32>();
         LevelAcc.1 += C.len();
         if LevelAcc.1 >= 1024 {
@@ -330,13 +330,13 @@ fn FinalThread(Cfg: Config, Sink: Sink, S: Arc<Shared>, Final: engine::Engine, J
         S.FinalBusy.store(true, SeqCst);
         let Dur = J.Samples.len() as f32 / 16_000.0;
         let mut R = Final.Transcribe(&J.Samples, Cfg.Threads, None, true);
-        // sortie vide ou faite seulement de points (« ... ») alors que le VAD a entendu de la parole : whisper a
-        // décroché (vu en test réel). 2e tentative avec le contexte audio complet avant d'abandonner la phrase.
+        // empty or dots-only output ("...") while the VAD heard speech: whisper lost
+        // track (seen in real testing). 2nd attempt with the full audio context before giving up on the sentence.
         let mut Retry = String::new();
         if let Some(T) = &R {
             if text::IsPunctOnly(&T.Text) && Dur >= 0.8 && T.NoSpeech < 0.6 {
                 if let Some(T2) = Final.TranscribeCtx(&J.Samples, Cfg.Threads, None, true, true) {
-                    Retry = format!(" | 2e essai ctx 1500 ({} ms) : {:?}", T2.Ms, T2.Text);
+                    Retry = format!(" | 2nd try ctx 1500 ({} ms) : {:?}", T2.Ms, T2.Text);
                     let Ms = T.Ms + T2.Ms;
                     R = Some(engine::Transcript { Ms, ..T2 });
                 }
@@ -349,7 +349,7 @@ fn FinalThread(Cfg: Config, Sink: Sink, S: Arc<Shared>, Final: engine::Engine, J
         let Latency = J.SpeechEnd.elapsed().as_millis() as u64;
         let Back = |S: &Shared| if S.Active.load(SeqCst) && !S.Speaking.load(SeqCst) { Sink(Event::State { State: State::Listening, Detail: None }) };
         let Some(T) = R else {
-            Sink(Event::Error { Message: "Échec de la transcription".into() });
+            Sink(Event::Error { Message: crate::Tr!("Échec de la transcription", "Transcription failed").into() });
             Back(&S);
             continue;
         };
@@ -362,7 +362,7 @@ fn FinalThread(Cfg: Config, Sink: Sink, S: Arc<Shared>, Final: engine::Engine, J
         let mut Method = insert::Method::Skipped;
         let mut Command = None;
         let mut Shown = String::new();
-        // texte des blocs personnalisés absent du journal
+        // custom block text kept out of the journal
         let mut Logged = None;
         let Vocab = text::CurrentVocabulary();
         let Cleaned = text::Clean(&T.Text, T.NoSpeech).map(|K| Vocab.Apply(&K)).filter(|K| !text::IsPunctOnly(K));
@@ -373,8 +373,8 @@ fn FinalThread(Cfg: Config, Sink: Sink, S: Arc<Shared>, Final: engine::Engine, J
             let IsBlock = matches!(P.Cmd, Some(text::Command::Block(_)));
             match &P.Cmd {
                 Some(text::Command::Block(B)) => {
-                    Logged = Some(format!("{} [bloc de texte]", Ins.trim()));
-                    // inséré tel quel, séparé par une espace de ce qui précède
+                    Logged = Some(format!("{} [text block]", Ins.trim()));
+                    // inserted as is, separated from what precedes by a space
                     let Glued = if Ins.is_empty() { !LastEndsWithSpace } else { !Ins.ends_with(char::is_whitespace) };
                     if Glued && !B.starts_with(char::is_whitespace) { Ins.push(' '); }
                     Ins.push_str(B);
@@ -403,7 +403,7 @@ fn FinalThread(Cfg: Config, Sink: Sink, S: Arc<Shared>, Final: engine::Engine, J
                 }
                 Some(text::Command::Enter) if Allowed && !insert::IsElevatedTarget(Fg) => {
                     insert::TypeText("\n", false);
-                    // message parti ou ligne validée : plus rien à annuler
+                    // message sent or line submitted: nothing left to undo
                     LastInsert = None;
                     LastEndsWithSpace = true;
                 }
@@ -411,7 +411,7 @@ fn FinalThread(Cfg: Config, Sink: Sink, S: Arc<Shared>, Final: engine::Engine, J
                 _ => {}
             }
         }
-        crate::journal::Write(&format!("   → {Method:?} dans « {Target} » ({}) : {:?}", insert::ClassName(Fg), Logged.as_ref().unwrap_or(&Shown)));
+        crate::journal::Write(&format!("   → {Method:?} in \"{Target}\" ({}) : {:?}", insert::ClassName(Fg), Logged.as_ref().unwrap_or(&Shown)));
         Sink(Event::Final { Id: J.Id, Text: Shown, Method, Command, LatencyMs: Latency, InferMs: T.Ms as u64, Target });
         Back(&S);
     }
@@ -436,9 +436,9 @@ fn PartialThread(Cfg: Config, Sink: Sink, S: Arc<Shared>, P: engine::Engine) {
         let Dur = Snap.len() as f64 / 16_000.0;
         if let Some(T) = P.Transcribe(&Snap, Cfg.PartialThreads, Some(&S.AbortPartial), false) {
             if S.UttId.load(SeqCst) != Id || !S.Speaking.load(SeqCst) { continue; }
-            // partiel fait seulement de points : rien à montrer
+            // dots-only partial: nothing to show
             if !text::IsPunctOnly(&T.Text) { Sink(Event::Partial { Id, Text: text::CurrentVocabulary().Apply(&text::Dedup(&T.Text)) }); }
-            // D19 : coupure si base dépasse 0,5 × temps réel trois fois de suite
+            // D19: cut off if base exceeds 0.5 × real time three times in a row
             if T.Ms as f64 > 0.5 * Dur * 1000.0 { Slow += 1 } else { Slow = 0 }
             if Slow >= 3 { S.PartialOn.store(false, SeqCst); }
         }

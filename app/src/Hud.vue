@@ -1,8 +1,9 @@
 <script setup lang="ts">
-// HUD capsule (D12) : état, niveau micro, texte partiel ; ne prend jamais le focus (géré côté Rust)
+// Capsule HUD (D12): state, mic level, partial text; never takes focus (handled on the Rust side)
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
+import { T } from './i18n'
 
 type BaseState = 'loading' | 'idle' | 'listening' | 'speech' | 'busy' | 'error'
 type Method = 'typed' | 'clipboard' | 'admin' | 'skipped'
@@ -16,10 +17,11 @@ type HudEvent =
 interface Flash { Kind: 'done' | 'admin' | 'error' | 'command'; Text: string }
 
 const Shortcut = 'Ctrl ×2'
-const CommandLabels: Record<string, string> = {
-  NewLine: '↵ À la ligne', Paragraph: '¶ Nouveau paragraphe', Undo: '⌫ Phrase annulée', Stop: 'Fin de dictée',
-  Enter: '↵ Entrée', Block: 'Bloc de texte inséré'
-}
+const CommandLabel = (C: string) => (({
+  NewLine: T('↵ À la ligne', '↵ New line'), Paragraph: T('¶ Nouveau paragraphe', '¶ New paragraph'),
+  Undo: T('⌫ Phrase annulée', '⌫ Sentence deleted'), Stop: T('Fin de dictée', 'Dictation ended'),
+  Enter: T('↵ Entrée', '↵ Enter'), Block: T('Bloc de texte inséré', 'Text block inserted')
+}) as Record<string, string>)[C]
 
 const Base = ref<BaseState>('loading')
 const Detail = ref<string | null>(null)
@@ -32,13 +34,13 @@ let Unlisten: UnlistenFn | null = null
 const Capsule = ref<HTMLElement | null>(null)
 let Observer: ResizeObserver | null = null
 
-// D16 : le glisser est géré côté Rust (hook souris) ; il a besoin du rectangle réel de la capsule
+// D16: dragging is handled on the Rust side (mouse hook); it needs the capsule's actual rectangle
 function ReportLayout() {
   const R = Capsule.value?.getBoundingClientRect()
   if (R) invoke('hud_layout', { x: R.left, y: R.top, width: R.width, height: R.height })
 }
 
-// État affiché : un flash (inséré, admin, erreur) l'emporte quelques instants sur l'état de fond
+// Displayed state: a flash (inserted, admin, error) briefly overrides the background state
 const View = computed(() => {
   if (FlashMsg.value) return FlashMsg.value.Kind
   return Base.value
@@ -46,12 +48,12 @@ const View = computed(() => {
 const Label = computed(() => {
   if (FlashMsg.value) return FlashMsg.value.Text
   switch (Base.value) {
-    case 'loading': return 'Chargement des modèles…'
-    case 'idle': return 'Écoute coupée'
-    case 'listening': return 'À l’écoute'
-    case 'speech': return 'Parole détectée'
-    case 'busy': return 'Transcription…'
-    case 'error': return Detail.value ?? 'Erreur'
+    case 'loading': return T('Chargement des modèles…', 'Loading models…')
+    case 'idle': return T('Écoute coupée', 'Not listening')
+    case 'listening': return T('À l’écoute', 'Listening')
+    case 'speech': return T('Parole détectée', 'Speech detected')
+    case 'busy': return T('Transcription…', 'Transcribing…')
+    case 'error': return Detail.value ?? T('Erreur', 'Error')
   }
   return ''
 })
@@ -63,8 +65,8 @@ function SetFlash(F: Flash, Ms: number) {
   FlashTimer = window.setTimeout(() => { FlashMsg.value = null; UpdatePresence(0) }, Ms)
 }
 
-// Présence : la capsule s'efface en fondu juste avant que Rust ne masque la fenêtre (1,2 s après l'arrêt,
-// ou à la fin d'un flash quand l'écoute est coupée) et réapparaît en fondu à l'état suivant
+// Presence: the capsule fades out just before Rust hides the window (1.2 s after stopping,
+// or at the end of a flash when listening is off) and fades back in at the next state
 const Present = ref(true)
 let GoneTimer = 0
 function UpdatePresence(DelayMs: number) {
@@ -73,9 +75,9 @@ function UpdatePresence(DelayMs: number) {
   GoneTimer = window.setTimeout(() => { Present.value = false }, DelayMs)
 }
 
-// Largeurs animées : la capsule n'a pas de largeur propre, elle épouse son contenu à chaque image. Ce sont
-// le libellé et le texte partiel qui animent leur largeur (mesurée sur un canvas) : l'orbe reste collée au
-// bord gauche et le raccourci au bord droit, tout bouge ensemble.
+// Animated widths: the capsule has no width of its own, it hugs its content on every frame. The label
+// and partial text animate their width (measured on a canvas): the orb stays stuck to the
+// left edge and the shortcut to the right edge, everything moves together.
 const Ctx = document.createElement('canvas').getContext('2d')
 const Family = ref('sans-serif')
 function TextWidth(Text: string, Weight: number): number {
@@ -86,7 +88,7 @@ function TextWidth(Text: string, Weight: number): number {
 const LabelW = computed(() => Math.min(TextWidth(Label.value, 600), 420))
 const TxtW = computed(() => Math.min(TextWidth(Partial.value, 400), 360))
 
-// barres et texte partiel : la place s'ouvre et se referme depuis leur largeur réelle
+// bars and partial text: space opens and closes from their actual width
 function GrowEnter(El: Element) {
   const E = El as HTMLElement
   const W = E.offsetWidth
@@ -102,7 +104,7 @@ function GrowLeave(El: Element) {
   E.style.maxWidth = '0px'; E.style.marginLeft = '-12px'
 }
 
-// icône de l'orbe (fondu croisé entre deux icônes)
+// orb icon (cross-fade between two icons)
 const Icon = computed(() => {
   const V = View.value
   if (V === 'busy' || V === 'loading') return 'spin'
@@ -131,9 +133,9 @@ function OnEventCore(E: HudEvent) {
       break
     case 'final':
       Partial.value = ''
-      if (E.method === 'admin') SetFlash({ Kind: 'admin', Text: 'Fenêtre administrateur : Ctrl+V pour coller' }, 4000)
-      else if (E.command && CommandLabels[E.command]) SetFlash({ Kind: 'command', Text: CommandLabels[E.command] }, 1200)
-      else if (E.method === 'typed' || E.method === 'clipboard') SetFlash({ Kind: 'done', Text: 'Inséré' }, 900)
+      if (E.method === 'admin') SetFlash({ Kind: 'admin', Text: T('Fenêtre administrateur : Ctrl+V pour coller', 'Administrator window: press Ctrl+V to paste') }, 4000)
+      else if (E.command && CommandLabel(E.command)) SetFlash({ Kind: 'command', Text: CommandLabel(E.command)! }, 1200)
+      else if (E.method === 'typed' || E.method === 'clipboard') SetFlash({ Kind: 'done', Text: T('Inséré', 'Inserted') }, 900)
       break
     case 'error':
       SetFlash({ Kind: 'error', Text: E.message }, 5000)
@@ -183,7 +185,7 @@ onUnmounted(() => { Unlisten?.(); Observer?.disconnect() })
 .orb svg { width: 16px; height: 16px; }
 .lblwrap { display: grid; grid-template-columns: max-content; flex: none; position: relative; overflow: hidden; transition: width .34s var(--ease); }
 .lbl { grid-area: 1 / 1; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 420px; transition: color .3s; }
-/* texte partiel : la fin reste visible (direction rtl sur le conteneur) */
+/* partial text: the end stays visible (rtl direction on the container) */
 .txt { color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; max-width: 360px; min-width: 0; flex: none; transition: width .34s var(--ease); }
 .txt span { direction: ltr; unicode-bidi: plaintext; }
 .end { margin-left: auto; padding-left: 4px; }
@@ -203,7 +205,7 @@ kbd { font: 12px var(--font); color: var(--ink2); border: 1px solid var(--stroke
 .pulse { animation: pl 1.6s ease-in-out infinite; }
 @keyframes pl { 50% { opacity: .45; } }
 
-/* transitions entre états */
+/* transitions between states */
 .icon-enter-active, .icon-leave-active { transition: opacity .22s ease, transform .3s var(--ease); }
 .icon-enter-from { opacity: 0; transform: scale(.5) rotate(-25deg); }
 .icon-leave-to { opacity: 0; transform: scale(.5) rotate(25deg); }
@@ -211,7 +213,7 @@ kbd { font: 12px var(--font); color: var(--ink2); border: 1px solid var(--stroke
 .lbl-leave-active { transition: opacity .16s ease, transform .24s var(--ease); position: absolute; left: 0; top: 0; bottom: 0; display: flex; align-items: center; }
 .lbl-enter-from { opacity: 0; transform: translateY(8px); }
 .lbl-leave-to { opacity: 0; transform: translateY(-8px); }
-/* barres et texte : largeur et écart animés par GrowEnter / GrowLeave, même courbe que le libellé */
+/* bars and text: width and gap animated by GrowEnter / GrowLeave, same curve as the label */
 .grow-enter-active, .grow-leave-active { transition: opacity .22s ease, max-width .34s var(--ease), margin .34s var(--ease), width .34s var(--ease); overflow: hidden; }
 .grow-enter-from, .grow-leave-to { opacity: 0; }
 .tick { stroke-dasharray: 16; stroke-dashoffset: 16; animation: draw .35s .1s ease-out forwards; }

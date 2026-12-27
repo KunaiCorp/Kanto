@@ -1,5 +1,5 @@
-// Journal de diagnostic : %LOCALAPPDATA%\Kanto\journal.log (sortie brute de whisper par phrase).
-// Reste sur le poste ; remis à zéro au-delà de 1 Mo.
+// Diagnostic journal: %LOCALAPPDATA%\Kanto\journal.log (raw whisper output per sentence).
+// Stays on the machine; reset beyond 1 MB.
 use std::io::Write as _;
 use std::sync::Mutex;
 
@@ -17,7 +17,7 @@ pub fn Write(Line: &str) {
     if let Some(D) = P.parent() { let _ = std::fs::create_dir_all(D); }
     if std::fs::metadata(&P).map(|m| m.len() > 1_000_000).unwrap_or(false) { let _ = std::fs::remove_file(&P); }
     let Now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    // heure locale approximative (UTC+1) sans dépendance supplémentaire
+    // approximate local time (UTC+1) without an extra dependency
     let S = (Now + 3600) % 86_400;
     if let Ok(mut F) = std::fs::OpenOptions::new().create(true).append(true).open(&P) {
         let _ = writeln!(F, "{:02}:{:02}:{:02} {Line}", S / 3600, S / 60 % 60, S % 60);

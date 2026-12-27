@@ -1,20 +1,20 @@
-# Sécurité
+# Security
 
-## Signaler une faille
+## Reporting a vulnerability
 
-Ne pas ouvrir d'*issue* publique. Utiliser de préférence le bouton **Report a vulnerability** de l'onglet [Security](https://github.com/KunaiCorp/Kanto/security) du dépôt, ou écrire à <kunai-technology@proton.me>.
+Do not open a public *issue*. Preferably use the **Report a vulnerability** button in the repository's [Security](https://github.com/KunaiCorp/Kanto/security) tab, or write to <kunai-technology@proton.me>.
 
-Préciser la version de Kanto et celle de Windows, les étapes pour reproduire et l'impact constaté. Le journal `%LOCALAPPDATA%\Kanto\journal.log` **contient le texte dicté** : retirer tout ce qui est privé avant d'en joindre un extrait.
+State the Kanto version and the Windows version, the steps to reproduce and the observed impact. The log `%LOCALAPPDATA%\Kanto\journal.log` **contains the dictated text**: remove anything private before attaching an excerpt.
 
-Kanto est maintenu par une seule personne : un accusé de réception est envoyé sous 14 jours, sans délai de correction garanti.
+Kanto is maintained by a single person: an acknowledgement is sent within 14 days, with no guaranteed time to fix.
 
-## Versions suivies
+## Supported versions
 
-Seule la dernière version publiée reçoit des correctifs.
+Only the latest released version receives fixes.
 
-## Sont notamment des failles
+## The following are notably vulnerabilities
 
-- de la voix ou du texte dicté qui quitte le poste ;
-- un modèle téléchargé accepté malgré une empreinte SHA-256 incorrecte ;
-- l'exposition du mot de passe du proxy ;
-- une élévation de privilèges par l'application ou son installateur.
+- voice or dictated text leaving the machine;
+- a downloaded model accepted despite an incorrect SHA-256 hash;
+- exposure of the proxy password;
+- privilege escalation through the application or its installer.

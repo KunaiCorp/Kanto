@@ -1,4 +1,4 @@
-/* Jetons Fluent (Windows 11) ; thème suivi du système */
+/* Fluent tokens (Windows 11); theme follows the system */
 :root {
   --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --ink: #1b1b1b; --ink2: #5d5d5d; --ink3: #8a8a8a;
@@ -22,10 +22,10 @@
 }
 html, body { margin: 0; height: 100%; }
 body { font: 13px/1.4 var(--font); color: var(--ink); user-select: none; -webkit-user-select: none; }
-/* HUD : fenêtre transparente, capsule centrée en bas */
+/* HUD: transparent window, capsule centered at the bottom */
 html[data-window="hud"], html[data-window="hud"] body { background: transparent; overflow: hidden; }
 html[data-window="hud"] #app { height: 100%; display: flex; align-items: flex-end; justify-content: center; }
-/* Réglages : fond de fenêtre Windows 11 */
+/* Settings: Windows 11 window background */
 html[data-window="settings"] { --page: #f3f3f3; --card: #fbfbfb; color-scheme: light; }
 @media (prefers-color-scheme: dark) { html[data-window="settings"] { --page: #202020; --card: #2b2b2b; color-scheme: dark; } }
 html[data-window="settings"] body { background: var(--page); font-size: 14px; }

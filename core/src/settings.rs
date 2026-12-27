@@ -1,4 +1,4 @@
-// Réglages persistants (§ 8) : %APPDATA%\Kanto\config.json ; modèles dans %LOCALAPPDATA%\Kanto\models
+// Persistent settings (§ 8): %APPDATA%\Kanto\config.json; models in %LOCALAPPDATA%\Kanto\models
 use crate::dictation::Config;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -10,7 +10,7 @@ pub enum Shortcut {
     CtrlAltSpace,
 }
 
-/// Dictionnaire personnel (D36) : `From` = variantes entendues, séparées par des virgules ; `To` vide = mot retiré
+/// Personal dictionary (D36): `From` = heard variants, comma-separated; empty `To` = word removed
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct DictionaryEntry {
@@ -30,7 +30,7 @@ pub enum CommandAction {
     Stop,
 }
 
-/// Commande vocale personnalisée (D37) ; `Text` ne sert qu'à l'action Text
+/// Custom voice command (D37); `Text` is only used by the Text action
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct CustomCommand {
@@ -44,33 +44,35 @@ pub struct CustomCommand {
 pub struct Settings {
     pub Model: String,
     pub PartialText: bool,
-    /// None = micro par défaut de Windows
+    /// None = Windows default microphone
     pub MicName: Option<String>,
     pub HangoverMs: u32,
     pub Shortcut: Shortcut,
-    /// « à la ligne » envoie Maj+Entrée (messageries où Entrée envoie le message)
+    /// "à la ligne" sends Shift+Enter (messaging apps where Enter sends the message)
     pub NewLineShift: bool,
-    /// None = dossier par défaut
+    /// None = default folder
     pub ModelsDir: Option<String>,
-    /// "auto" (mini-bench, D18), "cpu" ou "gpu:<n>"
+    /// "auto" (mini-bench, D18), "cpu" or "gpu:<n>"
     pub Acceleration: String,
-    /// volume du son de début d'écoute, 0 (muet) à 100
+    /// volume of the start-listening sound, 0 (muted) to 100
     pub SoundVolume: u32,
-    /// arrêt automatique de l'écoute après N secondes sans parole, 0 = jamais
+    /// automatic stop of listening after N seconds without speech, 0 = never
     pub AutoStopSec: u32,
-    /// lancement à l'ouverture de session (reflet de la clé Run du registre, gérée par l'app)
+    /// launch at sign-in (mirrors the registry Run key, managed by the app)
     pub LaunchAtLogin: bool,
-    /// proxy des téléchargements (D27)
+    /// download proxy (D27)
     pub Proxy: crate::net::ProxySettings,
     pub Dictionary: Vec<DictionaryEntry>,
     pub Commands: Vec<CustomCommand>,
-    /// recherche quotidienne d'une nouvelle version sur GitHub (D38)
+    /// daily check for a new version on GitHub (D38)
     pub UpdateCheck: bool,
+    /// "auto" (Windows language), "fr" or "en" (D39)
+    pub Language: String,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { Model: crate::models::DEFAULT_KEY.into(), PartialText: true, MicName: None, HangoverMs: 700, Shortcut: Shortcut::DoubleCtrl, NewLineShift: false, ModelsDir: None, Acceleration: "auto".into(), SoundVolume: 60, AutoStopSec: 0, LaunchAtLogin: false, Proxy: Default::default(), Dictionary: vec![], Commands: vec![], UpdateCheck: true }
+        Self { Model: crate::models::DEFAULT_KEY.into(), PartialText: true, MicName: None, HangoverMs: 700, Shortcut: Shortcut::DoubleCtrl, NewLineShift: false, ModelsDir: None, Acceleration: "auto".into(), SoundVolume: 60, AutoStopSec: 0, LaunchAtLogin: false, Proxy: Default::default(), Dictionary: vec![], Commands: vec![], UpdateCheck: true, Language: "auto".into() }
     }
 }
 
@@ -78,15 +80,15 @@ fn Env(K: &str) -> PathBuf {
     PathBuf::from(std::env::var(K).unwrap_or_else(|_| ".".into()))
 }
 
-/// Ancien nom (Whisper_soft, avant D26) : déplace %APPDATA%\Whisper_soft et %LOCALAPPDATA%\Whisper_soft vers
-/// Kanto au premier lancement (réglages, mesure, position du HUD, modèles, journal). Sans effet ensuite.
+/// Former name (Whisper_soft, before D26): moves %APPDATA%\Whisper_soft and %LOCALAPPDATA%\Whisper_soft to
+/// Kanto on first launch (settings, benchmark, HUD position, models, journal). No effect afterwards.
 pub fn MigrateLegacyDirs() {
     for Base in ["APPDATA", "LOCALAPPDATA"] {
         let (Old, New) = (Env(Base).join("Whisper_soft"), Env(Base).join("Kanto"));
         if Old.is_dir() && !New.exists() {
             match std::fs::rename(&Old, &New) {
-                Ok(()) => eprintln!("données déplacées : {} → {}", Old.display(), New.display()),
-                Err(E) => eprintln!("déplacement de {} impossible : {E}", Old.display()),
+                Ok(()) => eprintln!("data moved: {} → {}", Old.display(), New.display()),
+                Err(E) => eprintln!("could not move {}: {E}", Old.display()),
             }
         }
     }
@@ -112,7 +114,7 @@ impl Settings {
         let P = ConfigPath();
         std::fs::create_dir_all(P.parent().unwrap()).map_err(|e| e.to_string())?;
         let Json = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
-        // écriture atomique : fichier temporaire puis renommage
+        // atomic write: temporary file then rename
         let Tmp = P.with_extension("json.tmp");
         std::fs::write(&Tmp, Json).map_err(|e| e.to_string())?;
         std::fs::rename(&Tmp, &P).map_err(|e| e.to_string())
@@ -127,7 +129,8 @@ impl Settings {
         self.HangoverMs = self.HangoverMs.clamp(300, 2000);
         self.SoundVolume = self.SoundVolume.min(100);
         self.AutoStopSec = self.AutoStopSec.min(600);
-        // lignes inutilisables : rien à reconnaître, ou bloc sans texte
+        if self.Language != "fr" && self.Language != "en" { self.Language = "auto".into(); }
+        // unusable rows: nothing to recognize, or block without text
         self.Dictionary.retain(|e| crate::text::HasWord(&e.From));
         for C in &mut self.Commands { C.Text = C.Text.replace("\r\n", "\n"); }
         self.Commands.retain(|c| !crate::text::Fold(&c.Phrase).is_empty() && (c.Action != CommandAction::Text || !c.Text.trim().is_empty()));
@@ -136,7 +139,7 @@ impl Settings {
         }
     }
 
-    /// Dictionnaire et commandes personnalisées, à passer à `text::SetVocabulary`
+    /// Dictionary and custom commands, to pass to `text::SetVocabulary`
     pub fn Vocabulary(&self) -> crate::text::Vocabulary {
         use crate::text::Command;
         let Dictionary: Vec<(&str, &str)> = self.Dictionary.iter().map(|e| (e.From.as_str(), e.To.as_str())).collect();
@@ -151,12 +154,12 @@ impl Settings {
         crate::text::Vocabulary::New(&Dictionary, Commands)
     }
 
-    /// Paramètres qui imposent de recharger le moteur quand ils changent
+    /// Parameters that require reloading the engine when they change
     pub fn EngineKey(&self) -> (String, bool, Option<String>, u32, bool, PathBuf, String) {
         (self.Model.clone(), self.PartialText, self.MicName.clone(), self.HangoverMs, self.NewLineShift, self.ModelsDir(), self.Acceleration.clone())
     }
 
-    /// Périphérique effectif : choix manuel, ou résultat du mini-bench s'il est à jour (sinon processeur)
+    /// Effective device: manual choice, or mini-bench result if up to date (otherwise CPU)
     pub fn ResolveGpu(&self) -> Option<i32> {
         match self.Acceleration.as_str() {
             "cpu" => None,
@@ -168,7 +171,7 @@ impl Settings {
         }
     }
 
-    /// Le mini-bench doit-il (re)tourner ? (mode auto, résultat absent ou périmé)
+    /// Should the mini-bench (re)run? (auto mode, result missing or stale)
     pub fn NeedsBench(&self) -> bool {
         self.Acceleration == "auto" && !crate::bench::Load().map(|b| crate::bench::IsCurrent(&b, &self.Model, &crate::engine::ListGpus())).unwrap_or(false)
     }
@@ -216,7 +219,7 @@ mod tests {
         let V = S.Vocabulary();
         assert_eq!(V.Apply("kionix"), "Kyonix");
         assert_eq!(crate::text::Parse("Ma signature.", &V).Cmd, Some(crate::text::Command::Block("A\nB".into())));
-        assert_eq!(S.EngineKey(), Settings::default().EngineKey()); // appliqué sans recharger le moteur
+        assert_eq!(S.EngineKey(), Settings::default().EngineKey()); // applied without reloading the engine
     }
     #[test]
     fn RoundTrip() {

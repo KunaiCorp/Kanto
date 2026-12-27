@@ -1,5 +1,5 @@
 fn main() {
-    // sans cette ligne, changer l'icône ne met pas à jour les ressources de l'exe
+    // without this line, changing the icon does not update the exe resources
     println!("cargo:rerun-if-changed=icons");
     tauri_build::build()
 }

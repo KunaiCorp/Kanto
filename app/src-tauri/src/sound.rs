@@ -1,5 +1,5 @@
-// Son de début d'écoute (sound\on.mp3, embarqué) : décodé une fois, mis au volume des réglages,
-// puis joué par PlaySound sur la sortie par défaut de Windows.
+// Start-of-listening sound (sound\on.mp3, embedded): decoded once, set to the settings volume,
+// then played by PlaySound on the default Windows output.
 use std::sync::OnceLock;
 use symphonia::core::audio::SampleBuffer;
 use symphonia::core::io::MediaSourceStream;
@@ -21,7 +21,7 @@ fn Decode(Bytes: &'static [u8]) -> Option<Pcm> {
         .make(&Format.default_track()?.codec_params, &Default::default())
         .ok()?;
     let mut Out = Pcm { Samples: Vec::new(), Channels: 0, Rate: 0 };
-    // fin de fichier = erreur de next_packet
+    // end of file = next_packet error
     while let Ok(Packet) = Format.next_packet() {
         let Ok(Decoded) = Decoder.decode(&Packet) else { continue };
         let Spec = *Decoded.spec();
@@ -34,7 +34,7 @@ fn Decode(Bytes: &'static [u8]) -> Option<Pcm> {
     (!Out.Samples.is_empty()).then_some(Out)
 }
 
-/// WAV PCM 16 bits en mémoire, amplitude multipliée par `Gain`
+/// In-memory 16-bit PCM WAV, amplitude multiplied by `Gain`
 fn Wav(P: &Pcm, Gain: f32) -> Vec<u8> {
     let Data = (P.Samples.len() * 2) as u32;
     let Block = P.Channels * 2;
@@ -62,8 +62,8 @@ fn On() -> Option<&'static Pcm> {
     ON.get_or_init(|| Decode(include_bytes!("../../../sound/on.mp3"))).as_ref()
 }
 
-/// Durée pendant laquelle le micro doit être ignoré : partie audible du son (il est transcrit « Yeah » sinon)
-/// + délai de la sortie audio
+/// Time during which the microphone must be ignored: audible part of the sound (else transcribed as "Yeah")
+/// + audio output delay
 pub fn MuteMs(Volume: u32) -> u32 {
     let Some(P) = On().filter(|_| Volume > 0) else { return 0 };
     let Peak = P.Samples.iter().map(|v| v.unsigned_abs()).max().unwrap_or(0);
@@ -71,16 +71,16 @@ pub fn MuteMs(Volume: u32) -> u32 {
     (Last / P.Channels as usize * 1000 / P.Rate as usize) as u32 + 250
 }
 
-/// `Volume` : 0 (muet) à 100 ; courbe quadratique, plus proche de la sensation d'écoute
+/// `Volume`: 0 (muted) to 100; quadratic curve, closer to perceived loudness
 pub fn Play(Volume: u32) {
     if Volume == 0 {
         return;
     }
     std::thread::spawn(move || {
-        let Some(P) = On() else { return eprintln!("son illisible") };
+        let Some(P) = On() else { return eprintln!("unreadable sound") };
         let Gain = (Volume.min(100) as f32 / 100.0).powi(2);
         let W = Wav(P, Gain);
-        // SND_SYNC sur un thread dédié : le tampon vit jusqu'à la fin ; un nouveau son coupe le précédent
+        // SND_SYNC on a dedicated thread: the buffer lives until the end; a new sound cuts the previous one
         unsafe { PlaySoundW(W.as_ptr() as *const u16, std::ptr::null_mut(), SND_MEMORY | SND_SYNC | SND_NODEFAULT) };
     });
 }

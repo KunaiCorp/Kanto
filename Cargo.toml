@@ -1,7 +1,7 @@
 [workspace]
 resolver = "2"
 members = ["core", "app/src-tauri"]
-# fenêtre cible des tests de bout en bout : crate autonome (son propre dossier target)
+# target window for end-to-end tests: standalone crate (its own target folder)
 exclude = ["tools/input-test"]
 
 [profile.release]

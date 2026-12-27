@@ -1,17 +1,17 @@
-# Composants tiers
+# Third-party components
 
-Ces composants restent soumis à leur propre licence, et non à la licence de Kanto.
+These components remain subject to their own licenses, not to Kanto's license.
 
-| Composant | Licence | Présence |
+| Component | License | Presence |
 |---|---|---|
-| [whisper.cpp et ggml](https://github.com/ggml-org/whisper.cpp) | MIT | DLL de la version portable |
-| [Silero VAD](https://github.com/snakers4/silero-vad) | MIT | Modèle téléchargé par l'application |
-| [Modèles Whisper (OpenAI)](https://github.com/openai/whisper) | MIT | Téléchargés par l'application |
-| [Parakeet TDT 0.6B v3 (NVIDIA)](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), converti au format [ggml](https://huggingface.co/ggml-org/parakeet-GGUF) | CC-BY-4.0 | Modèle téléchargé par l'application |
-| Runtimes Microsoft Visual C++ et OpenMP | Redistribuables Microsoft | DLL de la version portable |
-| Crates Rust et paquets npm (Tauri, Vue, Symphonia…) | Principalement MIT ou Apache-2.0, quelques crates MPL-2.0 | Textes dans `THIRD-PARTY-LICENSES.txt`, généré et livré avec les binaires |
+| [whisper.cpp and ggml](https://github.com/ggml-org/whisper.cpp) | MIT | DLLs in the portable version |
+| [Silero VAD](https://github.com/snakers4/silero-vad) | MIT | Model downloaded by the application |
+| [Whisper models (OpenAI)](https://github.com/openai/whisper) | MIT | Downloaded by the application |
+| [Parakeet TDT 0.6B v3 (NVIDIA)](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), converted to [ggml](https://huggingface.co/ggml-org/parakeet-GGUF) format | CC-BY-4.0 | Model downloaded by the application |
+| Microsoft Visual C++ and OpenMP runtimes | Microsoft redistributables | DLLs in the portable version |
+| Rust crates and npm packages (Tauri, Vue, Symphonia…) | Mostly MIT or Apache-2.0, a few MPL-2.0 crates | Texts in `THIRD-PARTY-LICENSES.txt`, generated and shipped with the binaries |
 
-## whisper.cpp et ggml
+## whisper.cpp and ggml
 
 ```
 MIT License

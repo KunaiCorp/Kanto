@@ -1,10 +1,10 @@
 #![allow(non_snake_case)]
-// Spike Whisper_soft : insertion de texte dans une autre fenêtre + double Ctrl
-// Modes :
-//   auto    : tests automatiques contre une fenêtre cible lancée dans un 2e processus (EDIT Win32)
-//   manual  : compte à rebours puis frappe dans la fenêtre qui a le focus (test des vraies apps)
-//   hook    : affiche les doubles Ctrl détectés pendant 30 s
-//   target  : (interne) fenêtre cible du mode auto
+// Whisper_soft spike: text insertion into another window + double Ctrl
+// Modes:
+//   auto    : automated tests against a target window run in a 2nd process (Win32 EDIT)
+//   manual  : countdown, then typing into the focused window (testing real apps)
+//   hook    : shows detected double Ctrls for 30 s
+//   target  : (internal) target window of the auto mode
 
 mod detector;
 
@@ -27,7 +27,7 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 const CF_UNICODETEXT: u32 = 13;
-// Marqueur posé sur nos propres frappes simulées : le détecteur les ignore (ex. Ctrl+V de l'insertion)
+// Marker set on our own simulated keystrokes: the detector ignores them (e.g. the insertion's Ctrl+V)
 const OWN_MARK: usize = 0x5753_4F46; // "WSOF"
 const TEST_MARK: usize = 0x5445_5354;
 const TARGET_CLASS: &str = "WsSpikeTarget";
@@ -36,7 +36,7 @@ fn W(S: &str) -> Vec<u16> {
     S.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-// ---------- Frappe simulée ----------
+// ---------- Simulated typing ----------
 
 fn KeyInput(Vk: u16, Scan: u16, Flags: u32, Mark: usize) -> INPUT {
     let mut I: INPUT = unsafe { zeroed() };
@@ -49,7 +49,7 @@ fn Send(Inputs: &[INPUT]) -> u32 {
     unsafe { SendInput(Inputs.len() as u32, Inputs.as_ptr(), size_of::<INPUT>() as i32) }
 }
 
-/// Texte → séquence SendInput Unicode (une paire down/up par unité UTF-16, Entrée pour \n)
+/// Text → SendInput Unicode sequence (one down/up pair per UTF-16 unit, Enter for \n)
 fn UnicodeInputs(Text: &str) -> Vec<INPUT> {
     let mut V = Vec::new();
     for C in Text.chars() {
@@ -82,7 +82,7 @@ fn CtrlCombo(Vk: u16) {
     ]);
 }
 
-// ---------- Presse-papier : sauvegarde / restauration de tous les formats HGLOBAL ----------
+// ---------- Clipboard: save / restore of all HGLOBAL formats ----------
 
 struct ClipSnapshot(Vec<(u32, Vec<u8>)>);
 
@@ -100,7 +100,7 @@ fn SaveClipboard() -> ClipSnapshot {
     unsafe {
         let mut F = EnumClipboardFormats(0);
         while F != 0 {
-            // formats GDI (bitmap, palette, métafichier) : pas des HGLOBAL, ignorés dans le spike
+            // GDI formats (bitmap, palette, metafile): not HGLOBALs, ignored in the spike
             if ![2u32, 3, 9, 14].contains(&F) {
                 let H = GetClipboardData(F);
                 if !H.is_null() {
@@ -129,7 +129,7 @@ fn PutGlobal(Format: u32, Bytes: &[u8]) {
     }
 }
 
-/// Texte au presse-papier, exclu de l'historique Win+V et de la synchro cloud
+/// Text to the clipboard, excluded from Win+V history and cloud sync
 fn SetClipboardText(Text: &str) {
     if !OpenClip() { return; }
     unsafe {
@@ -172,7 +172,7 @@ fn ClipboardText() -> Option<String> {
     }
 }
 
-// ---------- Niveau d'intégrité de la fenêtre au premier plan (UIPI, D10) ----------
+// ---------- Integrity level of the foreground window (UIPI, D10) ----------
 
 fn IntegrityOfProcess(Pid: u32) -> Option<u32> {
     unsafe {
@@ -195,22 +195,22 @@ fn IntegrityOfProcess(Pid: u32) -> Option<u32> {
 
 fn IntegrityName(L: Option<u32>) -> String {
     match L {
-        None => "inaccessible (probablement élevé ou protégé)".into(),
-        Some(V) if V >= 0x4000 => format!("système (0x{V:X})"),
-        Some(V) if V >= 0x3000 => format!("élevé / administrateur (0x{V:X})"),
-        Some(V) if V >= 0x2000 => format!("moyen / standard (0x{V:X})"),
-        Some(V) => format!("bas (0x{V:X})"),
+        None => "inaccessible (probably elevated or protected)".into(),
+        Some(V) if V >= 0x4000 => format!("system (0x{V:X})"),
+        Some(V) if V >= 0x3000 => format!("elevated / administrator (0x{V:X})"),
+        Some(V) if V >= 0x2000 => format!("medium / standard (0x{V:X})"),
+        Some(V) => format!("low (0x{V:X})"),
     }
 }
 
-/// true si l'injection dans cette fenêtre sera bloquée par UIPI
+/// true if injection into this window will be blocked by UIPI
 fn TargetBlocked(Hwnd: HWND) -> (bool, String) {
     let mut Pid = 0u32;
     unsafe { GetWindowThreadProcessId(Hwnd, &mut Pid) };
     let Mine = IntegrityOfProcess(std::process::id());
     let Theirs = IntegrityOfProcess(Pid);
     let Blocked = match (Mine, Theirs) { (Some(M), Some(T)) => T > M, (_, None) => true, _ => false };
-    (Blocked, format!("cible pid {Pid} : {} ; nous : {}", IntegrityName(Theirs), IntegrityName(Mine)))
+    (Blocked, format!("target pid {Pid}: {}; us: {}", IntegrityName(Theirs), IntegrityName(Mine)))
 }
 
 fn WindowTitle(H: HWND) -> String {
@@ -219,7 +219,7 @@ fn WindowTitle(H: HWND) -> String {
     String::from_utf16_lossy(&B[..N as usize])
 }
 
-// ---------- Hook clavier bas niveau (double Ctrl, D15) ----------
+// ---------- Low-level keyboard hook (double Ctrl, D15) ----------
 
 static DETECTED: AtomicU32 = AtomicU32::new(0);
 static DET: Mutex<Option<detector::DoubleCtrl>> = Mutex::new(None);
@@ -240,7 +240,7 @@ unsafe extern "system" fn HookProc(Code: i32, WParam: WPARAM, LParam: LPARAM) ->
                 if let Some(D) = DET.lock().unwrap().as_mut() {
                     if D.Feed(E, K.time) {
                         let N = DETECTED.fetch_add(1, Ordering::SeqCst) + 1;
-                        println!("    [hook] double Ctrl détecté (#{N})");
+                        println!("    [hook] double Ctrl detected (#{N})");
                     }
                 }
             }
@@ -253,7 +253,7 @@ fn StartHook() {
     *DET.lock().unwrap() = Some(detector::DoubleCtrl::new(300, 400));
     std::thread::spawn(|| unsafe {
         let H = SetWindowsHookExW(WH_KEYBOARD_LL, Some(HookProc), GetModuleHandleW(null()), 0);
-        if H.is_null() { eprintln!("SetWindowsHookExW a échoué : {}", GetLastError()); return; }
+        if H.is_null() { eprintln!("SetWindowsHookExW failed: {}", GetLastError()); return; }
         let mut M: MSG = zeroed();
         while GetMessageW(&mut M, null_mut(), 0, 0) > 0 {
             TranslateMessage(&M);
@@ -269,17 +269,17 @@ fn TapCtrl(HoldMs: u64, Vk: u16, Mark: usize) {
     Send(&[KeyInput(Vk, 0, KEYEVENTF_KEYUP, Mark)]);
 }
 
-// ---------- Fenêtre cible (processus séparé) ----------
+// ---------- Target window (separate process) ----------
 
 unsafe extern "system" fn TargetProc(H: HWND, Msg: u32, WP: WPARAM, LP: LPARAM) -> LRESULT {
     match Msg {
         WM_CREATE => {
-            // WS_TARGET_EDIT_CLASS=RichEditD2DPT : même contrôle que le Bloc-notes de Windows 11 (msftedit.dll)
+            // WS_TARGET_EDIT_CLASS=RichEditD2DPT: same control as Windows 11 Notepad (msftedit.dll)
             let Class = std::env::var("WS_TARGET_EDIT_CLASS").unwrap_or("EDIT".into());
-            // RichEditD2DPT n'existe que dans le riched20.dll livré avec le Bloc-notes : WS_TARGET_EDIT_DLL=<chemin>
+            // RichEditD2DPT only exists in the riched20.dll shipped with Notepad: WS_TARGET_EDIT_DLL=<path>
             if Class != "EDIT" {
                 let Dll = std::env::var("WS_TARGET_EDIT_DLL").unwrap_or("msftedit.dll".into());
-                if windows_sys::Win32::System::LibraryLoader::LoadLibraryW(W(&Dll).as_ptr()).is_null() { eprintln!("chargement {Dll} impossible"); }
+                if windows_sys::Win32::System::LibraryLoader::LoadLibraryW(W(&Dll).as_ptr()).is_null() { eprintln!("cannot load {Dll}"); }
             }
             let E = CreateWindowExW(0, W(&Class).as_ptr(), W("").as_ptr(),
                 WS_CHILD | WS_VISIBLE | WS_VSCROLL | (ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN) as u32,
@@ -308,7 +308,7 @@ fn RunTarget() {
         Wc.lpszClassName = Cls.as_ptr();
         Wc.hbrBackground = (5usize + 1) as *mut c_void;
         RegisterClassW(&Wc);
-        let H = CreateWindowExW(0, Cls.as_ptr(), W("Whisper_soft : cible de test (fermeture auto)").as_ptr(),
+        let H = CreateWindowExW(0, Cls.as_ptr(), W("Whisper_soft: test target (auto-close)").as_ptr(),
             WS_OVERLAPPEDWINDOW | WS_VISIBLE, 200, 200, 640, 420, null_mut(), null_mut(), Inst, null());
         SetForegroundWindow(H);
         let mut M: MSG = zeroed();
@@ -332,7 +332,7 @@ fn ClearEdit(Edit: HWND) {
     unsafe { SendMessageW(Edit, WM_SETTEXT, 0, W("").as_ptr() as LPARAM) };
 }
 
-/// Attend que le texte attendu apparaisse ; renvoie le délai en ms
+/// Waits for the expected text to appear; returns the delay in ms
 fn WaitText(Edit: HWND, Expected: &str, TimeoutMs: u64) -> Option<u128> {
     let T0 = Instant::now();
     while T0.elapsed() < Duration::from_millis(TimeoutMs) {
@@ -345,7 +345,7 @@ fn WaitText(Edit: HWND, Expected: &str, TimeoutMs: u64) -> Option<u128> {
 fn ForceForeground(H: HWND) -> bool {
     unsafe {
         for _ in 0..3 {
-            // astuce classique : une frappe Alt simulée lève le verrou de premier plan
+            // classic trick: a simulated Alt keystroke releases the foreground lock
             Send(&[KeyInput(VK_MENU, 0, 0, OWN_MARK), KeyInput(VK_MENU, 0, KEYEVENTF_KEYUP, OWN_MARK)]);
             SetForegroundWindow(H);
             sleep(Duration::from_millis(150));
@@ -359,13 +359,13 @@ struct Report { Ok: u32, Ko: u32 }
 impl Report {
     fn Check(&mut self, Name: &str, Pass: bool, Detail: String) {
         if Pass { self.Ok += 1 } else { self.Ko += 1 }
-        println!("{} {Name} : {Detail}", if Pass { "[OK]" } else { "[KO]" });
+        println!("{} {Name}: {Detail}", if Pass { "[OK]" } else { "[FAIL]" });
     }
 }
 
 fn RunAuto() -> i32 {
     let Exe = std::env::current_exe().unwrap();
-    let mut Child = Command::new(Exe).arg("target").spawn().expect("lancement cible");
+    let mut Child = Command::new(Exe).arg("target").spawn().expect("launching target");
     let Cls = W(TARGET_CLASS);
     let mut Hwnd: HWND = null_mut();
     for _ in 0..100 {
@@ -374,43 +374,43 @@ fn RunAuto() -> i32 {
         sleep(Duration::from_millis(50));
     }
     let mut R = Report { Ok: 0, Ko: 0 };
-    if Hwnd.is_null() { println!("[KO] fenêtre cible introuvable"); let _ = Child.kill(); return 1; }
+    if Hwnd.is_null() { println!("[FAIL] target window not found"); let _ = Child.kill(); return 1; }
     let Edit = unsafe { FindWindowExW(Hwnd, null_mut(), W("EDIT").as_ptr(), null()) };
     let Fg = ForceForeground(Hwnd);
-    R.Check("Premier plan", Fg, format!("« {} »", WindowTitle(unsafe { GetForegroundWindow() })));
-    // sécurité : on ne frappe jamais si la cible n'a pas le focus (sinon les touches iraient ailleurs)
+    R.Check("Foreground", Fg, format!("\"{}\"", WindowTitle(unsafe { GetForegroundWindow() })));
+    // safety: never type if the target does not have focus (otherwise keys would go elsewhere)
     let Guard = || unsafe { GetForegroundWindow() == Hwnd };
-    if !Fg { let _ = Child.kill(); println!("Abandon : la cible n'a pas obtenu le focus."); return 1; }
+    if !Fg { let _ = Child.kill(); println!("Aborted: the target did not get focus."); return 1; }
     let (Blocked, Info) = TargetBlocked(Hwnd);
-    R.Check("Détection UIPI (cible standard → non bloquée)", !Blocked, Info);
+    R.Check("UIPI detection (standard target → not blocked)", !Blocked, Info);
 
-    // 1. Frappe Unicode : accents, ligatures, guillemets, emoji (paire de substitution), retour ligne
+    // 1. Unicode typing: accents, ligatures, quotes, emoji (surrogate pair), line break
     let T1 = "Événement à 10 h : « déploiement » de l'agent, œuvre, ç, ù, ß, 🎤\nLigne 2 ✓";
-    if !Guard() { println!("Abandon : focus perdu"); let _ = Child.kill(); return 1; }
+    if !Guard() { println!("Aborted: focus lost"); let _ = Child.kill(); return 1; }
     let T0 = Instant::now();
     let (Sent, Total) = TypeText(T1);
     let D = WaitText(Edit, T1, 3000);
-    R.Check("SendInput Unicode (court)", Sent as usize == Total && D.is_some(),
-        format!("{Sent}/{Total} évènements, texte identique en {} ms ; reçu « {} »", T0.elapsed().as_millis(), EditText(Edit)));
+    R.Check("SendInput Unicode (short)", Sent as usize == Total && D.is_some(),
+        format!("{Sent}/{Total} events, identical text in {} ms; received \"{}\"", T0.elapsed().as_millis(), EditText(Edit)));
 
-    // 2. Texte long : débit de la frappe simulée
+    // 2. Long text: simulated typing throughput
     ClearEdit(Edit);
     let T2: String = "Le déploiement de Windows 11 est prévu pour janvier. ".repeat(20);
-    if !Guard() { println!("Abandon : focus perdu"); let _ = Child.kill(); return 1; }
+    if !Guard() { println!("Aborted: focus lost"); let _ = Child.kill(); return 1; }
     let T0 = Instant::now();
     TypeText(&T2);
     let D2 = WaitText(Edit, &T2, 15000);
     let Ms = T0.elapsed().as_millis();
     R.Check("SendInput Unicode (long)", D2.is_some(),
-        format!("{} caractères en {Ms} ms ({:.0} car/s)", T2.chars().count(), T2.chars().count() as f64 / (Ms.max(1) as f64 / 1000.0)));
+        format!("{} characters in {Ms} ms ({:.0} chars/s)", T2.chars().count(), T2.chars().count() as f64 / (Ms.max(1) as f64 / 1000.0)));
 
-    // 3. Presse-papier + Ctrl+V, puis restauration du contenu d'origine
+    // 3. Clipboard + Ctrl+V, then restore the original content
     ClearEdit(Edit);
-    let UserClip = SaveClipboard(); // presse-papier réel de l'utilisateur, remis à la fin du test
+    let UserClip = SaveClipboard(); // the user's real clipboard, restored at the end of the test
     SetClipboardText("CONTENU UTILISATEUR D'ORIGINE");
     let Before = SaveClipboard();
     let T3 = T2.clone();
-    if !Guard() { println!("Abandon : focus perdu"); let _ = Child.kill(); return 1; }
+    if !Guard() { println!("Aborted: focus lost"); let _ = Child.kill(); return 1; }
     let T0 = Instant::now();
     SetClipboardText(&T3);
     CtrlCombo(0x56); // V
@@ -418,68 +418,68 @@ fn RunAuto() -> i32 {
     let PasteMs = T0.elapsed().as_millis();
     RestoreClipboard(&Before);
     let After = ClipboardText();
-    R.Check("Presse-papier + Ctrl+V (long)", D3.is_some(), format!("{} caractères collés en {PasteMs} ms", T3.chars().count()));
-    R.Check("Restauration du presse-papier", After.as_deref() == Some("CONTENU UTILISATEUR D'ORIGINE"),
-        format!("{} format(s) sauvegardé(s), contenu après : {:?}", Before.0.len(), After));
+    R.Check("Clipboard + Ctrl+V (long)", D3.is_some(), format!("{} characters pasted in {PasteMs} ms", T3.chars().count()));
+    R.Check("Clipboard restore", After.as_deref() == Some("CONTENU UTILISATEUR D'ORIGINE"),
+        format!("{} format(s) saved, content after: {:?}", Before.0.len(), After));
     RestoreClipboard(&UserClip);
 
-    // 4. Double Ctrl via le hook bas niveau (frappes simulées marquées TEST, donc comptées)
-    if !Guard() { println!("Abandon : focus perdu"); let _ = Child.kill(); return 1; }
+    // 4. Double Ctrl through the low-level hook (simulated keystrokes marked TEST, so counted)
+    if !Guard() { println!("Aborted: focus lost"); let _ = Child.kill(); return 1; }
     ClearEdit(Edit);
     StartHook();
     let Cases: [(&str, u32, Box<dyn Fn()>); 6] = [
-        ("double Ctrl rapide", 1, Box::new(|| { TapCtrl(50, VK_LCONTROL, TEST_MARK); sleep(Duration::from_millis(120)); TapCtrl(50, VK_LCONTROL, TEST_MARK); })),
-        ("double Ctrl lent (> 400 ms)", 0, Box::new(|| { TapCtrl(50, VK_LCONTROL, TEST_MARK); sleep(Duration::from_millis(600)); TapCtrl(50, VK_LCONTROL, TEST_MARK); })),
-        ("Ctrl+A puis Ctrl", 0, Box::new(|| {
+        ("fast double Ctrl", 1, Box::new(|| { TapCtrl(50, VK_LCONTROL, TEST_MARK); sleep(Duration::from_millis(120)); TapCtrl(50, VK_LCONTROL, TEST_MARK); })),
+        ("slow double Ctrl (> 400 ms)", 0, Box::new(|| { TapCtrl(50, VK_LCONTROL, TEST_MARK); sleep(Duration::from_millis(600)); TapCtrl(50, VK_LCONTROL, TEST_MARK); })),
+        ("Ctrl+A then Ctrl", 0, Box::new(|| {
             Send(&[KeyInput(VK_LCONTROL, 0, 0, TEST_MARK), KeyInput(0x41, 0, 0, TEST_MARK), KeyInput(0x41, 0, KEYEVENTF_KEYUP, TEST_MARK), KeyInput(VK_LCONTROL, 0, KEYEVENTF_KEYUP, TEST_MARK)]);
             sleep(Duration::from_millis(100)); TapCtrl(50, VK_LCONTROL, TEST_MARK); })),
-        ("Ctrl maintenu 500 ms puis Ctrl", 0, Box::new(|| { TapCtrl(500, VK_LCONTROL, TEST_MARK); sleep(Duration::from_millis(100)); TapCtrl(50, VK_LCONTROL, TEST_MARK); })),
-        ("Ctrl gauche puis Ctrl droit", 1, Box::new(|| { TapCtrl(50, VK_LCONTROL, TEST_MARK); sleep(Duration::from_millis(120)); TapCtrl(50, VK_RCONTROL, TEST_MARK); })),
-        ("nos propres Ctrl (marqueur interne) ignorés", 0, Box::new(|| { TapCtrl(50, VK_LCONTROL, OWN_MARK); sleep(Duration::from_millis(120)); TapCtrl(50, VK_LCONTROL, OWN_MARK); })),
+        ("Ctrl held 500 ms then Ctrl", 0, Box::new(|| { TapCtrl(500, VK_LCONTROL, TEST_MARK); sleep(Duration::from_millis(100)); TapCtrl(50, VK_LCONTROL, TEST_MARK); })),
+        ("left Ctrl then right Ctrl", 1, Box::new(|| { TapCtrl(50, VK_LCONTROL, TEST_MARK); sleep(Duration::from_millis(120)); TapCtrl(50, VK_RCONTROL, TEST_MARK); })),
+        ("our own Ctrls (internal marker) ignored", 0, Box::new(|| { TapCtrl(50, VK_LCONTROL, OWN_MARK); sleep(Duration::from_millis(120)); TapCtrl(50, VK_LCONTROL, OWN_MARK); })),
     ];
     for (Name, Expected, F) in Cases.iter() {
         let N0 = DETECTED.load(Ordering::SeqCst);
         F();
-        sleep(Duration::from_millis(700)); // laisse expirer la fenêtre de 400 ms entre deux cas
+        sleep(Duration::from_millis(700)); // let the 400 ms window expire between two cases
         let N = DETECTED.load(Ordering::SeqCst) - N0;
-        R.Check(&format!("Hook : {Name}"), N == *Expected, format!("{N} détection(s), attendu {Expected}"));
+        R.Check(&format!("Hook: {Name}"), N == *Expected, format!("{N} detection(s), expected {Expected}"));
     }
 
     unsafe { PostMessageW(Hwnd, WM_CLOSE, 0, 0) };
     sleep(Duration::from_millis(300));
     let _ = Child.kill();
-    println!("\nRésultat : {} OK, {} KO", R.Ok, R.Ko);
+    println!("\nResult: {} OK, {} failed", R.Ok, R.Ko);
     if R.Ko == 0 { 0 } else { 1 }
 }
 
 fn RunManual() {
     let Phrase = "Test Whisper_soft : é è à ç œ « guillemets » 🎤, fin.";
-    println!("Mets le focus dans la fenêtre à tester (VS Code, navigateur, Teams, terminal, Office…).");
-    for S in (1..=5).rev() { println!("  frappe dans {S} s…"); sleep(Duration::from_secs(1)); }
+    println!("Focus the window to test (VS Code, browser, Teams, terminal, Office…).");
+    for S in (1..=5).rev() { println!("  typing in {S} s…"); sleep(Duration::from_secs(1)); }
     let H = unsafe { GetForegroundWindow() };
     let (Blocked, Info) = TargetBlocked(H);
-    println!("Fenêtre : « {} » ; {Info}", WindowTitle(H));
+    println!("Window: \"{}\"; {Info}", WindowTitle(H));
     if Blocked {
         SetClipboardText(Phrase);
-        println!("Fenêtre élevée : texte placé dans le presse-papier, Ctrl+V pour coller (comportement D10).");
+        println!("Elevated window: text put on the clipboard, Ctrl+V to paste (D10 behavior).");
         return;
     }
-    let (Sent, Total) = TypeText(&format!("[frappe] {Phrase}\n"));
-    println!("Frappe simulée : {Sent}/{Total} évènements acceptés");
+    let (Sent, Total) = TypeText(&format!("[typed] {Phrase}\n"));
+    println!("Simulated typing: {Sent}/{Total} events accepted");
     sleep(Duration::from_millis(800));
     let Before = SaveClipboard();
-    SetClipboardText(&format!("[collage] {Phrase}\n"));
+    SetClipboardText(&format!("[pasted] {Phrase}\n"));
     CtrlCombo(0x56);
     sleep(Duration::from_millis(300));
     RestoreClipboard(&Before);
-    println!("Collage via presse-papier envoyé, presse-papier restauré. Vérifie les deux lignes dans la fenêtre.");
+    println!("Clipboard paste sent, clipboard restored. Check both lines in the window.");
 }
 
 fn RunHook() {
-    println!("Fais des doubles Ctrl (et des Ctrl+C, Ctrl maintenu…) pendant 30 s :");
+    println!("Do some double Ctrls (and Ctrl+C, held Ctrl…) for 30 s:");
     StartHook();
     sleep(Duration::from_secs(30));
-    println!("Total : {} détection(s)", DETECTED.load(Ordering::SeqCst));
+    println!("Total: {} detection(s)", DETECTED.load(Ordering::SeqCst));
 }
 
 fn main() {
