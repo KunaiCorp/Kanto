@@ -13,7 +13,7 @@ English | [Français](README.fr.md)
 Kanto ("to sing" in Esperanto) transcribes your voice with [Parakeet](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) or Whisper, run by [whisper.cpp](https://github.com/ggml-org/whisper.cpp) directly on your machine. No audio or text is sent over the network: the connection is only used to download models and to check for new versions (can be turned off).
 
 <p align="center">
-  <img src="app/assets/kanto-demo.gif" width="720" alt="Demo: double-tap Ctrl, the HUD follows the dictation and the text is written into the active window">
+  <img src="app/assets/kanto-demo-en.gif" width="720" alt="Demo: double-tap Ctrl, the HUD follows the dictation and the text is written into the active window">
 </p>
 
 ## Features
